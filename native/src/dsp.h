@@ -15,6 +15,8 @@ typedef struct {
     Biquad k1, k2;
     float width;
     float exciter_amount;
+    double auto_cutoff_hz;
+    int cutoff_checked;
     float ceiling_lin;
     float target_lufs;
     float bass_db;

@@ -3,7 +3,6 @@ package com.auralis.hifi.hook
 import android.content.ContentResolver
 import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.AudioSystem
 import android.os.Bundle
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.XC_MethodHook

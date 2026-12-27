@@ -24,15 +24,15 @@ data class CertificationReport(
         appendLine("综合结论: **${if (overallPass) "达标 (PASS)" else "未达标 (FAIL)"}**")
         appendLine()
         appendLine("## 公开声学标准指标")
-        appendLine("- 积分响度 (ITU-R BS.1770-4): **%.2f LUFS** (目标 %.1f)" .format(integratedLufs, targetLufs))
-        appendLine("- 真峰值 (4x 过采样, EBU R128): **%.2f dBTP** (上限 -1.0 dBTP)" .format(truePeakDbtp))
+        appendLine(String.format(java.util.Locale.US, "- 积分响度 (ITU-R BS.1770-4): **%.2f LUFS** (目标 %.1f)", integratedLufs, targetLufs))
+        appendLine(String.format(java.util.Locale.US, "- 真峰值 (4x 过采样, EBU R128): **%.2f dBTP** (上限 -1.0 dBTP)", truePeakDbtp))
         appendLine("- 响度范围 LRA: %.1f LU" .format(loudnessRangeLu))
-        appendLine("- 频谱截止频率: 处理前 %.0f Hz → 处理后 **%.0f Hz**" .format(cutoffHzBefore, cutoffHzAfter))
-        appendLine("- 20kHz 以上能量占比: 处理前 %.1f dB → 处理后 **%.1f dB**" .format(energyAbove20kBeforeDb, energyAbove20kAfterDb))
+        appendLine(String.format(java.util.Locale.US, "- 频谱截止频率: 处理前 %.0f Hz → 处理后 **%.0f Hz**", cutoffHzBefore, cutoffHzAfter))
+        appendLine(String.format(java.util.Locale.US, "- 20kHz 以上能量占比: 处理前 %.1f dB → 处理后 **%.1f dB**", energyAbove20kBeforeDb, energyAbove20kAfterDb))
         appendLine("- 处理后失真估算 (THD+N 指标): %.2f%%" .format(thdAfterPercent))
         appendLine()
         appendLine("## 嵌入式小模型分类")
-        appendLine("- 判定: **$tinyModelLabel** (置信度 %.1f%%)" .format(tinyModelConfidence * 100))
+        appendLine(String.format(java.util.Locale.US, "- 判定: **%s** (置信度 %.1f%%)", tinyModelLabel, tinyModelConfidence * 100))
         appendLine("- 概率 [母带级, 有损截止型, 过载失真型]: ${tinyClassProbabilities.joinToString { "%.3f".format(it) }}")
         appendLine()
         appendLine("## 逐项检查")
@@ -69,7 +69,7 @@ class CertificationVerifier(private val modelRunner: (FloatArray) -> FloatArray)
             energyAbove20kAfterDb = sAfter.above20kRatioDb,
             thdAfterPercent = sAfter.estimatedThdPlusNPercent,
             tinyModelLabel = classes[best.coerceIn(0, 2)],
-            tinyModelConfidence = probs[best.coerceIn(probs.indices)],
+            tinyModelConfidence = probs[best],
             tinyClassProbabilities = probs,
             passes = passes
         )

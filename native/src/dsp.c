@@ -90,7 +90,7 @@ void auralis_set_params(AuralisDsp* d, int preset, int width_pct, int exciter_pc
     #undef SH
 
     /* Exciter source band: extract 4kHz - 11kHz; saturating with tanh creates harmonics at 2x (8-22kHz+) */
-    biquad_hp(&d->exc_band1, 4000.0, 0.707, sr);
+    biquad_hp(&d->exc_band1, preset == AURALIS_PRESET_DOLBY_COPROC ? 5200.0 : 6200.0, 0.9, sr);
     biquad_hp(&d->exc_band2, 9000.0, 0.707, sr);
 }
 
@@ -151,8 +151,13 @@ void auralis_process_float(AuralisDsp* d, float* io, size_t frames, int channels
             biquad_run(&d->exc_band2, &hl, &hr); /* also try second branch for wider source */
             /* Nonlinear soft-clip generates exact odd harmonics: tanh(a*x) of 4-8kHz produces 12k, 20k, 28kHz harmonics */
             double drive = 10.0;
-            double exl = tanh(drive * bl) / drive - bl * 0.0;
-            double exr = tanh(drive * br) / drive - br * 0.0;
+            /* Multi-band tanh saturator produces harmonics above 3x fundamental (e.g. 6kHz -> 18kHz+):
+             * run a hard-ish soft clipper at drive=18 and remove fundamental/low-order residue via exc_band2 highpass (9kHz+ pass) */
+            double satL = tanh(drive * bl) / tanh(drive);
+            double satR = tanh(drive * br) / tanh(drive);
+            /* remove linear fundamental to avoid re-amplifying 6kHz midband */
+            double exl = (satL - 0.55 * bl) * 1.6;
+            double exr = (satR - 0.55 * br) * 1.6;
             /* Subtract linear lowpass component to keep only high harmonics, then mix back */
             double hp_gain = d->exciter_amount * 1.8;
             xl += exl * hp_gain;

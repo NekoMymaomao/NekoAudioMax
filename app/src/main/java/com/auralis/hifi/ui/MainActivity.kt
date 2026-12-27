@@ -301,13 +301,10 @@ $info
                 val sBefore = runner.score(mono(raw))
                 val sAfter = runner.score(mono(enh))
                 runner.close()
+                val sbText = sBefore.joinToString(" ") { String.format(Locale.US, "%.2f", it) }
+                val saText = sAfter.joinToString(" ") { String.format(Locale.US, "%.2f", it) }
                 runOnUiThread {
-                    appendLog("""🧠 Meta Audiobox Aesthetics 模型评分 (1-10):
-维度: CE(听感愉悦) / CU(可用性) / PC(复杂度) / PQ(制作质量)
-• 强化前: ${sBefore.joinToString { "%.2f".format(it) }}
-• 强化后: ${sAfter.joinToString { "%.2f".format(it) }}
-模型内存已释放。
-""")
+                    appendLog("🧠 Meta Audiobox Aesthetics (CE/CU/PC/PQ, 1-10):\n强化前: $sbText\n强化后: $saText\n模型内存已释放。")
                 }
             } catch (t: Throwable) {
                 runOnUiThread { appendLog("Audiobox 推理失败: ${t.message}\n") }
