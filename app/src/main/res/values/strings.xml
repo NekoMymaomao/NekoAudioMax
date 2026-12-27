@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">Neko的AI音质增强</string>
-    <string name="xposed_desc">Neko的AI音质增强：小米 / 欧加 Hi-Res 与厂商音效解锁 + 母带级实时强化与认证级指标验证</string>
+    <string name="xposed_desc">Neko的AI音质增强：小米 / 欧加 Hi-Res 与厂商音效解锁 + 母带级实时强化与公开标准指标验证</string>
 </resources>

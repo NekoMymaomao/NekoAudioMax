@@ -13,6 +13,8 @@ import androidx.appcompat.app.AppCompatActivity
 import com.nekoaudiomax.app.dsp.NativeMaster
 import com.nekoaudiomax.app.dsp.TestSignalGenerator
 import com.nekoaudiomax.app.dsp.WavIo
+import com.nekoaudiomax.app.io.MediaDecoder
+import com.nekoaudiomax.app.verify.SpectrumMetrics
 import com.nekoaudiomax.app.onnx.AudioboxRunner
 import com.nekoaudiomax.app.onnx.HuggingFaceMirror
 import com.nekoaudiomax.app.onnx.TinyModelRunner
@@ -69,7 +71,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(statusText)
 
         presetSpinner = Spinner(this)
-        val presets = arrayOf("HiFi 清透母带", "Dolby 协同前级 (推荐: 小米平板5 官方杜比)", "Harman Reference", "纯母带限制器 (Custom)")
+        val presets = arrayOf("HiFi 清透母带", "Dolby 协同前级 (小米平板5 专用)", "Harman Reference", "纯母带限制器 (Custom)")
         presetSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, presets)
         presetSpinner.setSelection(prefs.getInt("preset", defaultPresetForDevice()))
         root.addView(presetSpinner)
@@ -92,9 +94,10 @@ class MainActivity : AppCompatActivity() {
 
         btn("1. 保存设置并同步到 KSU 模块 (需 root)") { saveSettings(); syncToRoot() }
         btn("2. 立即运行 192k 有损模拟对比测试 + 标准/小模型验证") { runSyntheticTest() }
-        btn("3. 选择本地 WAV 音乐进行离线强化 + 达标验证 (支持 96k/192k)") { pickWav() }
+        btn("3. 选择本地音乐 (WAV/FLAC/MP3) 离线强化 + 达标验证 (输出 96k)") { pickWav() }
         btn("4. 通过 hf-mirror 镜像下载 Audiobox 音质模型 (PQ 制作质量分, 约126MB)") { downloadAudiobox() }
         btn("5. 用已下载的 Audiobox PQ 模型给测试信号打分 (可选大模型抽检)") { runAudioboxScore() }
+        btn("6. 真机音频链路诊断 (AudioFlinger / 属性 / GPU)") { runDiagnostics() }
 
         root.addView(tv("运行日志 / 验证报告:", 15f, true))
         logView = tv("就绪。提示：小米平板5 请优先选「Dolby 协同前级」预设，保留并增强原厂杜比全景声。", 12f)
@@ -221,7 +224,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun pickWav() {
         val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "audio/*"; addCategory(Intent.CATEGORY_OPENABLE) }
-        startActivityForResult(Intent.createChooser(intent, "选择 WAV 音乐"), PICK_WAV)
+        startActivityForResult(Intent.createChooser(intent, "选择 WAV / FLAC / MP3 音乐"), PICK_WAV)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -235,19 +238,45 @@ class MainActivity : AppCompatActivity() {
         statusText.text = "正在离线母带处理中（流式低内存模式）…"
         thread {
             try {
-                val src = File(cacheDir, "input_pick.wav")
-                contentResolver.openInputStream(uri)!!.use { ins -> FileOutputStream(src).use { ins.copyTo(it) } }
-                val h = WavIo.readHeader(src)
+                val picked = File(cacheDir, "input_pick.bin")
+                contentResolver.openInputStream(uri)!!.use { ins -> FileOutputStream(picked).use { ins.copyTo(it) } }
+                val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                } ?: "input.wav"
+                val ext = name.substringAfterLast('.', "").lowercase()
+                val src = File(cacheDir, "input_pick.$ext")
+                if (src.exists()) src.delete()
+                picked.renameTo(src)
                 val f = currentParams()
                 val outDir = File(getExternalFilesDir(null), "mastered"); outDir.mkdirs()
                 val ts = SimpleDateFormat("MMdd_HHmmss", Locale.US).format(Date())
-                val outFile = File(outDir, "NekoAudioMax_${h.sampleRate}Hz_$ts.wav")
-                val info = WavIo.masterWavStream(src, outFile, f[0].toInt(), f[1].toInt(), f[2].toInt(), f[3], f[4], 96000, false, 0)
+                val outFile = File(outDir, "NekoAudioMax_${ts}.wav")
 
-                // Read back a bounded 20s sample to compute BS.1770 & spectrum metrics without OOM
-                val sampleFrames = minOf(96000 * 20, 96000 * 2)
-                val sample = FloatArray(sampleFrames * h.channels)
+                var decodedInfo = ""
+                val inputForMaster: File = when (ext) {
+                    "wav" -> src
+                    "flac", "mp3" -> {
+                        val tmp = File(cacheDir, "decoded_$ts.wav")
+                        val r = NativeMaster.nativeDecodeToWav(src.absolutePath, tmp.absolutePath)
+                        if (!r.startsWith("OK:")) {
+                            decodedInfo = "原生解码未命中($r)，改用 MediaCodec"
+                            MediaDecoder.decodeToFloatWav(this, uri, tmp)
+                        } else decodedInfo = r
+                        tmp
+                    }
+                    else -> {
+                        val tmp = File(cacheDir, "decoded_$ts.wav")
+                        decodedInfo = MediaDecoder.decodeToFloatWav(this, uri, tmp)
+                        tmp
+                    }
+                }
+                val h = WavIo.readHeader(inputForMaster)
+                val gpuReady = runCatching { NativeMaster.nativeGpuInfo(0) }.getOrDefault("").contains("available=1")
+                val info = WavIo.masterWavStream(inputForMaster, outFile, f[0].toInt(), f[1].toInt(), f[2].toInt(), f[3], f[4], 96000, gpuReady, 0)
+
                 val outHeader = WavIo.readHeader(outFile)
+                val sampleFrames = minOf(outHeader.sampleRate * 20, (outHeader.dataBytes / (outHeader.channels * 4)).toInt())
+                val sample = FloatArray(sampleFrames * outHeader.channels)
                 val raf = java.io.RandomAccessFile(outFile, "r"); raf.seek(outHeader.dataOffset)
                 val readBytes = minOf((sample.size * 4).toLong(), outHeader.dataBytes).toInt()
                 val bytes = ByteArray(readBytes); raf.readFully(bytes); raf.close()
@@ -255,15 +284,18 @@ class MainActivity : AppCompatActivity() {
                 val nF = minOf(sample.size, bytes.size / 4)
                 for (i in 0 until nF) sample[i] = bb.float
                 val lufs = ItuBs1770.measure(sample, outHeader.sampleRate, outHeader.channels)
-                src.delete()
+                val spec = SpectrumMetrics.analyze(sample, outHeader.sampleRate, outHeader.channels)
+                src.delete(); if (inputForMaster != src) inputForMaster.delete()
 
                 runOnUiThread {
                     appendLog("""🎵 离线母带完成: ${outFile.absolutePath}
+$decodedInfo
 $info
 成品大小: %.1f MB
 抽样响度: %.2f LUFS | 真峰值: %.2f dBTP | LRA: %.1f LU
-（20kHz 以上谐波延展已写入 96kHz 高解析容器，可直接播放试听）
-""".format(outFile.length() / 1048576.0, lufs.integratedLufs, lufs.truePeakDbtp, lufs.loudnessRangeLu))
+频谱截止估计: %.0f Hz | 20kHz 以上相对能量: %.1f dB
+（已在 96kHz 容器内生成 >24kHz 谐波，可直接播放试听）
+""".format(outFile.length() / 1048576.0, lufs.integratedLufs, lufs.truePeakDbtp, lufs.loudnessRangeLu, spec.cutoffHz, spec.above20kRatioDb))
                     statusText.text = "离线母带已导出到 Android/data/com.nekoaudiomax.app/files/mastered/"
                 }
             } catch (t: Throwable) {
@@ -309,6 +341,32 @@ $info
                 }
             } catch (t: Throwable) {
                 runOnUiThread { appendLog("Audiobox 推理失败: ${t.message}\n") }
+            }
+        }
+    }
+
+    private fun runDiagnostics() {
+        thread {
+            val out = StringBuilder()
+            out.appendLine("=== NekoAudioMax 真机诊断 ===")
+            out.appendLine("设备: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}) / Android ${Build.VERSION.RELEASE} SDK ${Build.VERSION.SDK_INT}")
+            out.appendLine("GPU: " + runCatching { NativeMaster.nativeGpuInfo(0) }.getOrDefault("error"))
+            val cmds = listOf(
+                "getprop persist.nekoaudio.enabled; getprop persist.nekoaudio.preset; getprop persist.nekoaudio.exciter; getprop persist.nekoaudio.ceiling",
+                "grep -l nekoaudio /vendor/etc/audio_effects*.xml /odm/etc/audio_effects*.xml /system/etc/audio_effects*.xml /system/vendor/etc/audio_effects*.xml 2>/dev/null",
+                "dumpsys media.audio_flinger 2>/dev/null | grep -iE 'nekoaudio|Effect|postprocess|sampling rate|sample rate' | head -40",
+                "ls -l /system/lib64/soundfx/libnekoaudio.so /system/vendor/lib64/soundfx/libnekoaudio.so /vendor/lib64/soundfx/libnekoaudio.so 2>/dev/null"
+            )
+            for (cmd in cmds) {
+                val r = runCatching {
+                    val p = ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start()
+                    p.inputStream.bufferedReader().readText().also { p.waitFor() }
+                }.getOrDefault("(执行失败)")
+                out.appendLine("$ $cmd\n${r.trim().take(2500)}")
+            }
+            runOnUiThread {
+                appendLog(out.toString())
+                statusText.text = "诊断完成，可复制日志到反馈中"
             }
         }
     }

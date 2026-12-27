@@ -33,8 +33,8 @@ async function runCheck(){
 验证标准阈值:
  • EBU R128 / 流媒体母带响度: 目标 LUFS ±0.5 LU
  • Dolby Digital Plus 参考响度 (Dialnorm): -31 LKFS (交互对白) / -14 LUFS 流媒体母带
- • 真峰值上限: ≤ -1.0 dBTP (Dolby / EBU R128 认证级防削波)
- • JAS Hi-Res Audio 逻辑参考: 链路采样率 ≥ 96 kHz，扩展频响覆盖 40 kHz
+ • 真峰值上限: ≤ -1.0 dBTP (EBU R128 / 流媒体母带参考)
+ • JAS Hi-Res Audio 逻辑参考: 链路采样率 ≥ 96 kHz，高频延伸覆盖 40 kHz（对标，不是官方认证）
 
 请安装并打开 NekoAudioMax App 进行完整的离线母带前后对比、频谱截止识别、Audiobox PQ 感知质量评分与证书导出。`;
 }

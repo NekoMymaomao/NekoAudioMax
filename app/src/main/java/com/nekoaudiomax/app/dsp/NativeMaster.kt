@@ -15,6 +15,7 @@ object NativeMaster {
     external fun nativeRelease(handle: Long)
     external fun nativeGpuInfo(backend: Int): String
     external fun nativeGpuProcess(input: FloatArray, channels: Int, sampleRate: Int, exciter: Float, airDb: Float, backend: Int): FloatArray
+    external fun nativeDecodeToWav(inPath: String, outPath: String): String
 
     class Session(
         val sampleRate: Int,
