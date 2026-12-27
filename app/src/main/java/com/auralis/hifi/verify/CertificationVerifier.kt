@@ -52,7 +52,7 @@ class CertificationVerifier(private val modelRunner: (FloatArray) -> FloatArray)
         val best = probs.indices.maxByOrNull { probs[it] } ?: 0
 
         val passes = listOf(
-            "响度符合目标容差 ±1.0 LU (EBU R128 流媒体母带参考)" to abs(lAfter.integratedLufs - targetLufs) <= 1.0,
+            "响度符合目标容差 ±1.0 LU (EBU R128 流媒体母带参考)" to (abs(lAfter.integratedLufs - targetLufs) <= 1.0),
             "真峰值 ≤ -0.8 dBTP (Dolby / EBU R128 防削波上限)" to (lAfter.truePeakDbtp <= -0.8),
             "处理后无削波" to (lAfter.samplePeakDb < -0.05),
             "频谱截止频率扩展 ≥ 18 kHz（超越普通 192k 有损截止）" to (sAfter.cutoffHz >= 18000.0),

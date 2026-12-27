@@ -178,7 +178,7 @@ class MainActivity : AppCompatActivity() {
                 val verifier = CertificationVerifier { feats ->
                     TinyModelRunner(this).use { m -> m.predict(feats) }
                 }
-                val report = verifier.verify(raw, out, sr, 2, targetLufs)
+                val report = verifier.verify(raw, out, sr, 2, targetLufs.toDouble())
 
                 // Write test output wav to cache so user can pull/listen if desired
                 val dir = File(getExternalFilesDir(null), "tests")
@@ -249,7 +249,8 @@ class MainActivity : AppCompatActivity() {
                 val sample = FloatArray(sampleFrames * h.channels)
                 val outHeader = WavIo.readHeader(outFile)
                 val raf = java.io.RandomAccessFile(outFile, "r"); raf.seek(outHeader.dataOffset)
-                val bytes = ByteArray(minOf(sample.size * 4, outHeader.dataBytes).toInt()); raf.readFully(bytes); raf.close()
+                val readBytes = minOf((sample.size * 4).toLong(), outHeader.dataBytes).toInt()
+                val bytes = ByteArray(readBytes); raf.readFully(bytes); raf.close()
                 val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
                 val nF = minOf(sample.size, bytes.size / 4)
                 for (i in 0 until nF) sample[i] = bb.float
