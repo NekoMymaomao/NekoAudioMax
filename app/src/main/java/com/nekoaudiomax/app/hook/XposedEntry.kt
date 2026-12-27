@@ -46,7 +46,6 @@ class XposedEntry : IXposedHookLoadPackage {
         try {
             // Enable Hi-Res preference & keep high sample-rate direct paths in AudioService/AudioSystem
             val amClass = XposedHelpers.findClass("android.media.AudioSystem", cl)
-            val methods = arrayOf("isHiResDirectOutputSupported", "isHiResUsbSupported")
             XposedBridge.hookAllMethods(amClass, "getHiResSamplingRate", object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
                     if ((param.result as? Int ?: 0) < 192000) param.result = 192000
@@ -86,6 +85,7 @@ class XposedEntry : IXposedHookLoadPackage {
                 XposedBridge.hookAllMethods(sp, "getBoolean", object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val key = param.args[0] as? String ?: return
+                        if (param.args.getOrNull(1) !is Boolean) return
                         if (key == "ro.vendor.audio.sfx.harmankardon" ||
                             key == "ro.vendor.audio.sfx.audiovisual" ||
                             key.startsWith("persist.vendor.audio.hifi") ||
@@ -127,6 +127,7 @@ class XposedEntry : IXposedHookLoadPackage {
                 XposedBridge.hookAllMethods(sp, "getBoolean", object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val key = param.args[0] as? String ?: return
+                        if (param.args.getOrNull(1) !is Boolean) return
                         if (key.contains("audiox", ignoreCase = true) || key.contains("spatializer", ignoreCase = true) ||
                             key.contains("dolbyds.enable", ignoreCase = true) || key.contains("audio.hires", ignoreCase = true)) {
                             param.args[1] = true

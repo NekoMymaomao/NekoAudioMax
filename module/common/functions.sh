@@ -109,6 +109,8 @@ patch_all_effects_xml() {
         /system/vendor/etc/*) _ov="$_mp/system/vendor/etc/$(basename "$real")" ;;
         /vendor/*) _ov="$_mp/system/vendor/etc/$(basename "$real")" ;;
         /odm/*) _ov="$_mp/system/odm/etc/$(basename "$real")" ;;
+        /product/*) _ov="$_mp/system/product/etc/$(basename "$real")" ;;
+        /system_ext/*) _ov="$_mp/system/system_ext/etc/$(basename "$real")" ;;
         /system/*) _ov="$_mp$(echo "$real")" ;;
         *) _ov="$_mp/system$real" ;;
       esac
@@ -120,11 +122,13 @@ patch_all_effects_xml() {
       awk '
         /<\/libraries>/ && !ld { print "        <library name=\"nekoaudio\" path=\"libnekoaudio.so\"/>"; ld=1 }
         /<\/effects>/ && !ed { print "        <effect name=\"nekoaudio_master\" library=\"nekoaudio\" uuid=\"a7a10a11-7b2c-4c3d-8e4f-a09b10c11d12\"/>"; ed=1 }
-        /<postprocess>/ { inpost=1 }
         /<\/postprocess>/ {
-          print "        <stream type=\"music\">"; print "            <apply effect=\"nekoaudio_master\"/>"; print "        </stream>";
-          print "        <stream type=\"system\">"; print "            <apply effect=\"nekoaudio_master\"/>"; print "        </stream>";
-          inpost=0
+          if (!pd) {
+            print "        <stream type=\"music\">";
+            print "            <apply effect=\"nekoaudio_master\"/>";
+            print "        </stream>";
+          }
+          pd=1
         }
         { print }
         /<\/audio_effects_conf>/ && !pd {
@@ -134,7 +138,7 @@ patch_all_effects_xml() {
           pd=1
         }
       ' "$real" > "$_ov" 2>/dev/null
-      if [ -s "$_ov" ] && grep -q "libnekoaudio.so" "$_ov"; then
+      if [ -s "$_ov" ] && grep -q "libnekoaudio.so" "$_ov" && grep -q "apply effect=\"nekoaudio_master\"" "$_ov"; then
         chmod 0644 "$_ov"
         chcon u:object_r:vendor_configs_file:s0 "$_ov" 2>/dev/null || true
         echo "patched: $real -> $_ov"

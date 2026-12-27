@@ -222,7 +222,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun pickWav() {
         val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "audio/*"; addCategory(Intent.CATEGORY_OPENABLE) }
-        startActivityForResult(Intent.createChooser(intent, "选择 WAV / FLAC / MP3 音乐"), PICK_WAV)
+        startActivityForResult(Intent.createChooser(intent, "选择 WAV / FLAC / MP3 / M4A 音乐"), PICK_WAV)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -257,7 +257,11 @@ class MainActivity : AppCompatActivity() {
 
                 var decodedInfo = ""
                 val inputForMaster: File = when (safeExt) {
-                    "wav" -> src
+                    "wav" -> {
+                        val copy = File(cacheDir, "decoded_$ts.wav")
+                        src.copyTo(copy, overwrite = true)
+                        copy
+                    }
                     "flac", "mp3" -> {
                         val tmp = File(cacheDir, "decoded_$ts.wav")
                         val r = NativeMaster.nativeDecodeToWav(src.absolutePath, tmp.absolutePath)
@@ -317,7 +321,7 @@ $info
                 val file = HuggingFaceMirror.download(this, m) { done, total ->
                     runOnUiThread { statusText.text = "HF 镜像下载中: %.1f / %.1f MB" .format(done / 1048576.0, total / 1048576.0) }
                 }
-                runOnUiThread { appendLog("✅ 模型已下载: ${file.absolutePath}\nSHA-256: ${HuggingFaceMirror.sha256(file)}\n") }
+                runOnUiThread { appendLog("✅ 模型已下载并验证 SHA-256: ${file.absolutePath}\n") }
             } catch (t: Throwable) {
                 runOnUiThread { appendLog("下载失败: ${t.message}\n") }
             }

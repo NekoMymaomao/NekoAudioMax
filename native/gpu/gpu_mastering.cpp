@@ -52,6 +52,7 @@ struct VulkanCtx {
     VkPipelineLayout pipelineLayout = VK_NULL_HANDLE;
     VkPipeline pipeline = VK_NULL_HANDLE;
     VkDescriptorPool descPool = VK_NULL_HANDLE;
+    VkDescriptorSet descSet = VK_NULL_HANDLE;
     VkBuffer inBuf = VK_NULL_HANDLE;
     VkDeviceMemory inMem = VK_NULL_HANDLE;
     VkBuffer outBuf = VK_NULL_HANDLE;
@@ -94,6 +95,7 @@ struct VulkanCtx {
     PFN_vkDestroyDescriptorPool destroyDescriptorPool = nullptr;
     PFN_vkAllocateDescriptorSets allocateDescriptorSets = nullptr;
     PFN_vkUpdateDescriptorSets updateDescriptorSets = nullptr;
+    PFN_vkResetDescriptorPool resetDescriptorPool = nullptr;
     PFN_vkCreateBuffer createBuffer = nullptr;
     PFN_vkDestroyBuffer destroyBuffer = nullptr;
     PFN_vkGetBufferMemoryRequirements getBufferMemoryRequirements = nullptr;
@@ -217,7 +219,7 @@ bool VulkanCtx::init() {
     DEV(cmdDispatch) DEV(createShaderModule) DEV(destroyShaderModule) DEV(createDescriptorSetLayout)
     DEV(destroyDescriptorSetLayout) DEV(createPipelineLayout) DEV(destroyPipelineLayout)
     DEV(createComputePipelines) DEV(destroyPipeline) DEV(createDescriptorPool) DEV(destroyDescriptorPool)
-    DEV(allocateDescriptorSets) DEV(updateDescriptorSets) DEV(createBuffer) DEV(destroyBuffer)
+    DEV(allocateDescriptorSets) DEV(updateDescriptorSets) DEV(resetDescriptorPool) DEV(createBuffer) DEV(destroyBuffer)
     DEV(getBufferMemoryRequirements) DEV(allocateMemory) DEV(freeMemory) DEV(bindBufferMemory)
     DEV(mapMemory) DEV(unmapMemory) DEV(queueSubmit) DEV(queueWaitIdle) DEV(deviceWaitIdle)
     #undef DEV
@@ -267,6 +269,9 @@ bool VulkanCtx::init() {
     VkDescriptorPoolCreateInfo dpci{}; dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     dpci.maxSets = 1; dpci.poolSizeCount = 1; dpci.pPoolSizes = &poolSize;
     if (createDescriptorPool(device, &dpci, nullptr, &descPool) != VK_SUCCESS) { destroy(); return false; }
+    VkDescriptorSetAllocateInfo dsai{}; dsai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    dsai.descriptorPool = descPool; dsai.descriptorSetCount = 1; dsai.pSetLayouts = &setLayout;
+    if (allocateDescriptorSets(device, &dsai, &descSet) != VK_SUCCESS) { destroy(); return false; }
 
     ready = true;
     return true;
@@ -367,39 +372,34 @@ int nekoaudio_gpu_process_chunk(int backend, float* io, int frames, int channels
                     memcpy(mapped, io, bytes);
                     c.unmapMemory(c.device, c.inMem);
                 }
-                VkDescriptorSet ds = VK_NULL_HANDLE;
-                VkDescriptorSetAllocateInfo dsai{}; dsai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-                dsai.descriptorPool = c.descPool; dsai.descriptorSetCount = 1; dsai.pSetLayouts = &c.setLayout;
-                if (c.allocateDescriptorSets(c.device, &dsai, &ds) == VK_SUCCESS) {
-                    VkDescriptorBufferInfo inInfo{c.inBuf, 0, bytes}, outInfo{c.outBuf, 0, bytes};
-                    VkWriteDescriptorSet writes[2]{};
-                    for (int i = 0; i < 2; i++) {
-                        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-                        writes[i].dstSet = ds; writes[i].dstBinding = i;
-                        writes[i].descriptorCount = 1;
-                        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-                        writes[i].pBufferInfo = (i == 0) ? &inInfo : &outInfo;
-                    }
-                    c.updateDescriptorSets(c.device, 2, writes, 0, nullptr);
-                    c.resetCommandBuffer(c.cmd, 0);
-                    VkCommandBufferBeginInfo cbbi{}; cbbi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-                    if (c.beginCommandBuffer(c.cmd, &cbbi) == VK_SUCCESS) {
-                        c.cmdBindPipeline(c.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, c.pipeline);
-                        c.cmdBindDescriptorSets(c.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, c.pipelineLayout, 0, 1, &ds, 0, nullptr);
-                        struct { uint32_t frames, channels; float exciter, airGain; } pc{
-                            (uint32_t)frames, (uint32_t)ch, exciter_amount, airGain};
-                        c.cmdPushConstants(c.cmd, c.pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
-                        c.cmdDispatch(c.cmd, (uint32_t)((frames + 63) / 64), 1, 1);
-                        c.endCommandBuffer(c.cmd);
-                        VkSubmitInfo si{}; si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-                        si.commandBufferCount = 1; si.pCommandBuffers = &c.cmd;
-                        if (c.queueSubmit(c.queue, 1, &si, VK_NULL_HANDLE) == VK_SUCCESS &&
-                            c.queueWaitIdle(c.queue) == VK_SUCCESS) {
-                            if (c.mapMemory(c.device, c.outMem, 0, bytes, 0, &mapped) == VK_SUCCESS) {
-                                memcpy(io, mapped, bytes);
-                                c.unmapMemory(c.device, c.outMem);
-                                return 0;
-                            }
+                VkDescriptorBufferInfo inInfo{c.inBuf, 0, bytes}, outInfo{c.outBuf, 0, bytes};
+                VkWriteDescriptorSet writes[2]{};
+                for (int i = 0; i < 2; i++) {
+                    writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                    writes[i].dstSet = c.descSet; writes[i].dstBinding = i;
+                    writes[i].descriptorCount = 1;
+                    writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                    writes[i].pBufferInfo = (i == 0) ? &inInfo : &outInfo;
+                }
+                c.updateDescriptorSets(c.device, 2, writes, 0, nullptr);
+                c.resetCommandBuffer(c.cmd, 0);
+                VkCommandBufferBeginInfo cbbi{}; cbbi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+                if (c.beginCommandBuffer(c.cmd, &cbbi) == VK_SUCCESS) {
+                    c.cmdBindPipeline(c.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, c.pipeline);
+                    c.cmdBindDescriptorSets(c.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, c.pipelineLayout, 0, 1, &c.descSet, 0, nullptr);
+                    struct { uint32_t frames, channels; float exciter, airGain; } pc{
+                        (uint32_t)frames, (uint32_t)ch, exciter_amount, airGain};
+                    c.cmdPushConstants(c.cmd, c.pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
+                    c.cmdDispatch(c.cmd, (uint32_t)((frames + 63) / 64), 1, 1);
+                    c.endCommandBuffer(c.cmd);
+                    VkSubmitInfo si{}; si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+                    si.commandBufferCount = 1; si.pCommandBuffers = &c.cmd;
+                    if (c.queueSubmit(c.queue, 1, &si, VK_NULL_HANDLE) == VK_SUCCESS &&
+                        c.queueWaitIdle(c.queue) == VK_SUCCESS) {
+                        if (c.mapMemory(c.device, c.outMem, 0, bytes, 0, &mapped) == VK_SUCCESS) {
+                            memcpy(io, mapped, bytes);
+                            c.unmapMemory(c.device, c.outMem);
+                            return 0;
                         }
                     }
                 }

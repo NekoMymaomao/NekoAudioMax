@@ -95,13 +95,22 @@ static int32_t a_process(effect_handle_t self, audio_buffer_t* in, audio_buffer_
         nekoaudio_process_float(&c->dsp, out->f32, frames, ch, !c->host_enabled);
         return 0;
     }
-    if (n > c->fbuf_cap) {
-        float* nb = (float*)realloc(c->fbuf, n * sizeof(float));
+    size_t buf_samples = c->in_format == AUDIO_FORMAT_PCM_24_BIT_PACKED ? n * 3 : n;
+    if (buf_samples > c->fbuf_cap) {
+        float* nb = (float*)realloc(c->fbuf, buf_samples * sizeof(float));
         if (!nb) return -ENOMEM;
-        c->fbuf = nb; c->fbuf_cap = n;
+        c->fbuf = nb; c->fbuf_cap = buf_samples;
     }
-    if (c->in_format == AUDIO_FORMAT_PCM_32_BIT || c->in_format == AUDIO_FORMAT_PCM_24_BIT_PACKED) {
+    if (c->in_format == AUDIO_FORMAT_PCM_32_BIT || c->in_format == AUDIO_FORMAT_PCM_8_24_BIT) {
         for (size_t i = 0; i < n; i++) c->fbuf[i] = in->s32[i] / 2147483648.0f;
+    } else if (c->in_format == AUDIO_FORMAT_PCM_24_BIT_PACKED) {
+        const uint8_t* src = in->raw;
+        for (size_t i = 0; i < n; i++) {
+            const uint8_t* p = src + i * 3;
+            int32_t v = ((int32_t)p[0]) | ((int32_t)p[1] << 8) | ((int32_t)p[2] << 16);
+            if (v & 0x800000) v |= ~0xFFFFFF;
+            c->fbuf[i] = v / 8388608.0f;
+        }
     } else if (c->in_format == AUDIO_FORMAT_PCM_8_BIT) {
         for (size_t i = 0; i < n; i++) c->fbuf[i] = ((int)in->raw[i] - 128) / 128.0f;
     } else {
@@ -114,13 +123,29 @@ static int32_t a_process(effect_handle_t self, audio_buffer_t* in, audio_buffer_
             if (c->out_access == EFFECT_BUFFER_ACCESS_ACCUMULATE) out->f32[i] += v;
             else out->f32[i] = v;
         }
-    } else if (c->out_format == AUDIO_FORMAT_PCM_32_BIT) {
+    } else if (c->out_format == AUDIO_FORMAT_PCM_32_BIT || c->out_format == AUDIO_FORMAT_PCM_8_24_BIT) {
         for (size_t i = 0; i < n; i++) {
             float v = c->fbuf[i]; if (v > 1.0f) v = 1.0f; else if (v < -1.0f) v = -1.0f;
             int64_t val = (int64_t)llrint(v * 2147483647.0);
             if (c->out_access == EFFECT_BUFFER_ACCESS_ACCUMULATE) val += out->s32[i];
             if (val > 2147483647LL) val = 2147483647LL; if (val < -2147483648LL) val = -2147483648LL;
             out->s32[i] = (int32_t)val;
+        }
+    } else if (c->out_format == AUDIO_FORMAT_PCM_24_BIT_PACKED) {
+        uint8_t* dst = out->raw;
+        for (size_t i = 0; i < n; i++) {
+            float v = c->fbuf[i]; if (v > 1.0f) v = 1.0f; else if (v < -1.0f) v = -1.0f;
+            int32_t val = (int32_t)lrint(v * 8388607.0f);
+            const uint8_t* p = dst + i * 3;
+            if (c->out_access == EFFECT_BUFFER_ACCESS_ACCUMULATE) {
+                val += ((int32_t)p[0]) | ((int32_t)p[1] << 8) | ((int32_t)p[2] << 16);
+                if (val & 0x800000) val |= ~0xFFFFFF;
+            }
+            if (val > 8388607) val = 8388607; if (val < -8388608) val = -8388608;
+            uint32_t u = (uint32_t)val;
+            dst[i * 3] = (uint8_t)(u & 0xff);
+            dst[i * 3 + 1] = (uint8_t)((u >> 8) & 0xff);
+            dst[i * 3 + 2] = (uint8_t)((u >> 16) & 0xff);
         }
     } else {
         for (size_t i = 0; i < n; i++) {
@@ -133,6 +158,12 @@ static int32_t a_process(effect_handle_t self, audio_buffer_t* in, audio_buffer_
         }
     }
     return 0;
+}
+
+static int effect_format_supported(uint8_t fmt) {
+    return fmt == AUDIO_FORMAT_PCM_16_BIT || fmt == AUDIO_FORMAT_PCM_8_BIT ||
+           fmt == AUDIO_FORMAT_PCM_32_BIT || fmt == AUDIO_FORMAT_PCM_8_24_BIT ||
+           fmt == AUDIO_FORMAT_PCM_FLOAT || fmt == AUDIO_FORMAT_PCM_24_BIT_PACKED;
 }
 
 static void read_cfg(NekoAudioMaxCtx* c, const buffer_config_t* in, const buffer_config_t* out) {
@@ -159,6 +190,11 @@ static int32_t a_command(effect_handle_t self, uint32_t cmd, uint32_t cmdSize,
             if (!pCmd || cmdSize < sizeof(effect_config_t) || !replySize || !pReply || *replySize < sizeof(int)) return -EINVAL;
             effect_config_t* ec = (effect_config_t*)pCmd;
             read_cfg(c, &ec->inputCfg, &ec->outputCfg);
+            if (!effect_format_supported(c->in_format) || !effect_format_supported(c->out_format)) {
+                LOGW("unsupported format in=%u out=%u", c->in_format, c->out_format);
+                *(int*)pReply = -EINVAL;
+                return -EINVAL;
+            }
             nekoaudio_init(&c->dsp, c->sample_rate, c->channels);
             load_props(c);
             c->configured = 1;
@@ -173,8 +209,12 @@ static int32_t a_command(effect_handle_t self, uint32_t cmd, uint32_t cmdSize,
                 memset(ec, 0, sizeof(*ec));
                 ec->inputCfg.samplingRate = ec->outputCfg.samplingRate = c->sample_rate;
                 ec->inputCfg.format = ec->outputCfg.format = c->out_format;
-                ec->inputCfg.channels = ec->outputCfg.channels = (c->channels == 2) ? AUDIO_CHANNEL_OUT_STEREO : (c->channels == 1 ? AUDIO_CHANNEL_OUT_MONO : AUDIO_CHANNEL_OUT_QUAD);
-                ec->inputCfg.mask = ec->outputCfg.mask = EFFECT_CONFIG_ALL;
+                ec->inputCfg.accessMode = ec->outputCfg.accessMode = c->out_access;
+                uint32_t mask = AUDIO_CHANNEL_OUT_MONO;
+                if (c->channels == 2) mask = AUDIO_CHANNEL_OUT_STEREO;
+                else if (c->channels == 4) mask = AUDIO_CHANNEL_OUT_QUAD;
+                ec->inputCfg.channels = ec->outputCfg.channels = mask;
+                ec->inputCfg.mask = ec->outputCfg.mask = mask;
             }
             return 0;
         case EFFECT_CMD_RESET:
