@@ -42,64 +42,100 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        buildUi()
+        try {
+            buildUi()
+        } catch (t: Throwable) {
+            android.util.Log.e("NekoAudioMax", "buildUi failed", t)
+            val fallback = TextView(this).apply {
+                text = "NekoAudioMax 启动失败：${t.javaClass.simpleName}: ${t.message}\n${t.stackTraceToString().take(2500)}"
+                textSize = 13f
+                setPadding(24, 24, 24, 24)
+            }
+            setContentView(ScrollView(this).apply { addView(fallback) })
+        }
     }
 
     private fun buildUi() {
         val scroll = ScrollView(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 32, 32, 48)
+            setPadding(28, 24, 28, 48)
         }
         scroll.addView(root)
 
-        fun tv(text: String, size: Float = 15f, bold: Boolean = false) = TextView(this).apply {
+        fun card(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.neko_glass_card)
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = 16
+            layoutParams = lp
+            setPadding(24, 20, 24, 20)
+        }
+        fun tv(text: String, size: Float = 15f, bold: Boolean = false, color: Int = 0xFFF2F6FF.toInt()) = TextView(this).apply {
             this.text = text; this.textSize = size
             if (bold) setTypeface(null, 1)
-            setPadding(0, 10, 0, 6)
+            setTextColor(color)
+            setPadding(0, 8, 0, 6)
         }
         fun btn(label: String, onClick: () -> Unit) = Button(this).apply {
             text = label
+            setTextColor(0xFFF2F6FF.toInt())
+            setBackgroundResource(R.drawable.neko_glass_button)
+            setPadding(20, 14, 20, 14)
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = 12
+            layoutParams = lp
             setOnClickListener { onClick() }
-            root.addView(this)
         }
 
-        root.addView(tv("NekoAudioMax", 22f, true))
-        statusText = tv(getStatusSummary(), 13f)
-        root.addView(statusText)
+        root.addView(tv("Neko的AI音质增强", 24f, true, 0xFF3482FF.toInt()))
+        root.addView(tv("NekoAudioMax · 小米 / 欧加 母带级实时强化", 13f, false, 0xFF9FB3D1.toInt()))
 
+        val header = card()
+        statusText = tv(getStatusSummary(), 13f, false, 0xFFC7D6EE.toInt())
+        header.addView(statusText)
+        root.addView(header)
+
+        val tuning = card()
+        tuning.addView(tv("母带参数", 17f, true))
         presetSpinner = Spinner(this)
         val presets = arrayOf("HiFi 清透母带", "Dolby 协同前级 (小米平板5 专用)", "Harman Reference", "纯母带限制器 (Custom)")
         presetSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, presets)
         presetSpinner.setSelection(prefs.getInt("preset", defaultPresetForDevice()))
-        root.addView(presetSpinner)
+        tuning.addView(presetSpinner)
 
-        root.addView(tv("高频泛音延展强度 (0-100): "))
+        tuning.addView(tv("高频泛音延展强度 (0-100): "))
         exciterSeek = SeekBar(this).apply { max = 100; progress = prefs.getInt("exciter", 65) }
-        root.addView(exciterSeek)
+        tuning.addView(exciterSeek)
 
-        root.addView(tv("立体声声场宽度 (80-150%):"))
+        tuning.addView(tv("立体声声场宽度 (80-150%):"))
         widthSeek = SeekBar(this).apply { max = 70; progress = prefs.getInt("width", 112) - 80 }
-        root.addView(widthSeek)
+        tuning.addView(widthSeek)
 
-        root.addView(tv("目标响度 (-24 ~ -10 LUFS):"))
+        tuning.addView(tv("目标响度 (-24 ~ -10 LUFS):"))
         targetSeek = SeekBar(this).apply { max = 14; progress = (prefs.getFloat("target_lufs", -14f) + 24f).toInt().coerceIn(0, 14) }
-        root.addView(targetSeek)
+        tuning.addView(targetSeek)
 
-        root.addView(tv("真峰值天花板 (-3.0 ~ 0.0 dBTP):"))
+        tuning.addView(tv("真峰值天花板 (-3.0 ~ 0.0 dBTP):"))
         ceilingSeek = SeekBar(this).apply { max = 30; progress = ((3.0 + prefs.getFloat("ceiling_db", -1.2f)) * 10).toInt().coerceIn(0, 30) }
-        root.addView(ceilingSeek)
+        tuning.addView(ceilingSeek)
+        root.addView(tuning)
 
-        btn("1. 保存设置并同步到 KSU 模块 (需 root)") { saveSettings(); syncToRoot() }
-        btn("2. 立即运行 192k 有损模拟对比测试 + 标准/小模型验证") { runSyntheticTest() }
-        btn("3. 选择本地音乐 (WAV/FLAC/MP3) 离线强化 + 达标验证 (输出 96k)") { pickWav() }
-        btn("4. 通过 hf-mirror 镜像下载 Audiobox 音质模型 (PQ 制作质量分, 约126MB)") { downloadAudiobox() }
-        btn("5. 用已下载的 Audiobox PQ 模型给最近母带/测试信号打分 (可选大模型抽检)") { runAudioboxScore() }
-        btn("6. 真机音频链路诊断 (AudioFlinger / 属性 / GPU)") { runDiagnostics() }
+        val actions = card()
+        actions.addView(tv("强化与验证", 17f, true))
+        actions.addView(btn("1. 保存设置并同步到 KSU 模块 (需 root)") { saveSettings(); syncToRoot() })
+        actions.addView(btn("2. 立即运行 192k 有损模拟对比测试 + 标准/小模型验证") { runSyntheticTest() })
+        actions.addView(btn("3. 选择本地音乐 (WAV/FLAC/MP3/M4A) 离线强化 + 达标验证 (输出 96k)") { pickWav() })
+        actions.addView(btn("4. 通过 hf-mirror 镜像下载 Audiobox 音质模型 (PQ 制作质量分, 约126MB)") { downloadAudiobox() })
+        actions.addView(btn("5. 用已下载的 Audiobox PQ 模型给最近母带/测试信号打分 (可选大模型抽检)") { runAudioboxScore() })
+        actions.addView(btn("6. 真机音频链路诊断 (AudioFlinger / 属性 / GPU)") { runDiagnostics() })
+        root.addView(actions)
 
-        root.addView(tv("运行日志 / 验证报告:", 15f, true))
-        logView = tv("就绪。提示：小米平板5 请优先选「Dolby 协同前级」预设，保留并增强原厂杜比全景声。", 12f)
-        root.addView(logView)
+        val logs = card()
+        logs.addView(tv("运行日志 / 验证报告:", 17f, true))
+        logView = tv("就绪。提示：小米平板5 请优先选「Dolby 协同前级」预设，保留并增强原厂杜比全景声。", 12f, false, 0xFFB8C9E4.toInt())
+        logs.addView(logView)
+        root.addView(logs)
 
         setContentView(scroll)
     }
@@ -116,7 +152,7 @@ class MainActivity : AppCompatActivity() {
             Build.BRAND.equals("OPPO", true) || Build.BRAND.equals("OnePlus", true) || Build.BRAND.equals("realme", true) -> "欧加系 (适配 AudioX / OReality / Spatializer)"
             else -> "其他品牌 (仅通用母带链有效)"
         }
-        val gpu = runCatching { NativeMaster.nativeGpuInfo(0) }.getOrDefault("GPU 不可用")
+        val gpu = runCatching { NativeMaster.nativeGpuInfo(0) }.getOrElse { "GPU 不可用 (${it.javaClass.simpleName})" }
         return "设备: $fp\n识别: $fam\n计算后端: $gpu"
     }
 

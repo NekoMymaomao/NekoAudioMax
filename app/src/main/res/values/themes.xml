@@ -1,6 +1,10 @@
-<resources>
-    <style name="Theme.NekoAudioMax" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">#60A5FA</item>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.NekoAudioMax" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#3482FF</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#60A5FA</item>
+        <item name="android:windowLightStatusBar" tools:ignore="NewApi">false</item>
         <item name="android:statusBarColor">#0F1115</item>
+        <item name="android:windowBackground">#0B0E14</item>
     </style>
 </resources>
