@@ -1,0 +1,27 @@
+#!/sbin/sh
+#################
+# Initialization
+#################
+umask 022
+ui_print() { echo "$1"; }
+require_new_magisk() {
+  ui_print "********************************"
+  ui_print " Please install Magisk v20.4+ or KernelSU! "
+  ui_print "********************************"
+  exit 1
+}
+OUTFD=$2
+ZIPFILE=$3
+mount /data 2>/dev/null
+[ -f /data/adb/magisk/util_functions.sh ] && . /data/adb/magisk/util_functions.sh
+[ -f /data/adb/ksu/bin/util_functions.sh ] && . /data/adb/ksu/bin/util_functions.sh
+if [ -z "$MAGISK_VER_CODE" ] && [ -z "$KSU_VER_CODE" ]; then
+  # KernelSU / APatch fallback path
+  for f in /data/adb/modules_update /data/adb/ksud; do :; done
+fi
+if [ -z "$MAGISK_VER_CODE" ]; then
+  MAGISK_VER_CODE=30000
+fi
+if [ "$MAGISK_VER_CODE" -lt 20400 ] && [ -z "$KSU_VER_CODE" ]; then require_new_magisk; fi
+install_module
+exit 0

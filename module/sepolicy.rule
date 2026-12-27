@@ -1,0 +1,8 @@
+allow audioserver default_prop file { read getattr open map }
+allow audioserver system_prop file { read getattr open map }
+allow audioserver vendor_prop file { read getattr open map }
+allow audioserver system_lib_file file { read getattr open execute map }
+allow audioserver vendor_file file { read getattr open execute map }
+allow audioserver same_process_hal_file file { read getattr open execute map }
+allow hal_audio_default default_prop file { read getattr open map }
+allow hal_audio_default system_lib_file file { read getattr open execute map }

@@ -1,0 +1,57 @@
+#!/system/bin/sh
+SKIPUNZIP=0
+ui_print "=========================================="
+ui_print "  Auralis HiFi Master v1.0.0"
+ui_print "  Hi-Res / Dolby-grade mastering engine"
+ui_print "=========================================="
+
+VENDOR=$(detect_vendor_brand 2>/dev/null || true)
+_BRAND=$(getprop ro.product.brand) $(getprop ro.product.manufacturer)
+if echo "$_BRAND" | grep -qiE "xiaomi|redmi|poco" || [ -n "$(getprop ro.miui.ui.version.name)" ]; then
+  VENDOR=xiaomi
+elif echo "$_BRAND" | grep -qiE "oppo|oneplus|realme" || [ -n "$(getprop ro.build.version.oplusrom)" ]; then
+  VENDOR=oplus
+else
+  VENDOR=generic
+fi
+ui_print "- Detected brand family: $VENDOR (target: Xiaomi & OPlus)"
+
+case "$ARCH" in
+  arm64) LIBD=lib64 ;;
+  arm)   LIBD=lib ;;
+  x64)   LIBD=lib64 ;;
+  x86)   LIBD=lib ;;
+  *) abort "! Unsupported ARCH $ARCH" ;;
+esac
+
+SRC_SO="$MODPATH/native/arm64-v8a/libauralis.so"
+[ "$LIBD" = "lib" ] && SRC_SO="$MODPATH/native/armeabi-v7a/libauralis.so"
+if [ ! -f "$SRC_SO" ]; then
+  SRC_SO=$(find "$MODPATH/native" -name libauralis.so 2>/dev/null | head -n1)
+fi
+[ -f "$SRC_SO" ] || abort "! libauralis.so missing in package (use GitHub Actions release zip)"
+
+mkdir -p "$MODPATH/system/$LIBD/soundfx"
+cp -f "$SRC_SO" "$MODPATH/system/$LIBD/soundfx/libauralis.so"
+# also mirror into vendor/lib64/soundfx for vendor-partition AudioFlinger effect search paths
+mkdir -p "$MODPATH/system/vendor/$LIBD/soundfx"
+cp -f "$SRC_SO" "$MODPATH/system/vendor/$LIBD/soundfx/libauralis.so"
+
+. "$MODPATH/common/functions.sh"
+mkdir -p "$DIR"
+cp -f "$MODPATH/common/functions.sh" "$DIR/functions.sh"
+chmod 0755 "$DIR/functions.sh"
+init_conf
+sync_props
+
+ui_print "- Patching audio_effects*.xml (overlay)..."
+LOGP=$(patch_all_effects_xml "$MODPATH")
+echo "$LOGP" | while read -r l; do ui_print "  $l"; done
+echo "$LOGP" > "$DIR/patch.log"
+
+set_perm_recursive "$MODPATH" 0 0 0755 0644
+set_perm "$MODPATH/system/$LIBD/soundfx/libauralis.so" 0 0 0644
+set_perm "$MODPATH/system/vendor/$LIBD/soundfx/libauralis.so" 0 0 0644
+rm -rf "$MODPATH/native" "$MODPATH/.tmp"
+
+ui_print "- Done. Reboot, then open KernelSU WebUI or install the Auralis APK."

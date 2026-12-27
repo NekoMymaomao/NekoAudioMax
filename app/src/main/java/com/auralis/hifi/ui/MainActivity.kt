@@ -1,0 +1,321 @@
+package com.auralis.hifi.ui
+
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import android.widget.*
+import androidx.appcompat.app.AppCompatActivity
+import com.auralis.hifi.dsp.NativeMaster
+import com.auralis.hifi.dsp.TestSignalGenerator
+import com.auralis.hifi.dsp.WavIo
+import com.auralis.hifi.onnx.AudioboxRunner
+import com.auralis.hifi.onnx.HuggingFaceMirror
+import com.auralis.hifi.onnx.TinyModelRunner
+import com.auralis.hifi.verify.CertificationReport
+import com.auralis.hifi.verify.CertificationVerifier
+import com.auralis.hifi.verify.ItuBs1770
+import com.auralis.hifi.verify.QualityFeatures
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.*
+import kotlin.concurrent.thread
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var logView: TextView
+    private lateinit var presetSpinner: Spinner
+    private lateinit var exciterSeek: SeekBar
+    private lateinit var widthSeek: SeekBar
+    private lateinit var targetSeek: SeekBar
+    private lateinit var ceilingSeek: SeekBar
+    private lateinit var statusText: TextView
+    private val prefs by lazy { getSharedPreferences("auralis_settings", Context.MODE_PRIVATE) }
+
+    private var lastReportText = ""
+    private val PICK_WAV = 1001
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        buildUi()
+    }
+
+    private fun buildUi() {
+        val scroll = ScrollView(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 32, 32, 48)
+        }
+        scroll.addView(root)
+
+        fun tv(text: String, size: Float = 15f, bold: Boolean = false) = TextView(this).apply {
+            this.text = text; this.textSize = size
+            if (bold) setTypeface(null, 1)
+            setPadding(0, 10, 0, 6)
+        }
+        fun btn(label: String, onClick: () -> Unit) = Button(this).apply {
+            text = label
+            setOnClickListener { onClick() }
+            root.addView(this)
+        }
+
+        root.addView(tv("Auralis HiFi Master", 22f, true))
+        statusText = tv(getStatusSummary(), 13f)
+        root.addView(statusText)
+
+        presetSpinner = Spinner(this)
+        val presets = arrayOf("HiFi 清透母带", "Dolby 协同前级 (推荐: 小米平板5 官方杜比)", "Harman Reference", "纯母带限制器 (Custom)")
+        presetSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, presets)
+        presetSpinner.setSelection(prefs.getInt("preset", defaultPresetForDevice()))
+        root.addView(presetSpinner)
+
+        root.addView(tv("高频泛音延展强度 (0-100): "))
+        exciterSeek = SeekBar(this).apply { max = 100; progress = prefs.getInt("exciter", 65) }
+        root.addView(exciterSeek)
+
+        root.addView(tv("立体声声场宽度 (80-150%):"))
+        widthSeek = SeekBar(this).apply { max = 70; progress = prefs.getInt("width", 112) - 80 }
+        root.addView(widthSeek)
+
+        root.addView(tv("目标响度 (-24 ~ -10 LUFS):"))
+        targetSeek = SeekBar(this).apply { max = 14; progress = (prefs.getFloat("target_lufs", -14f) + 24f).toInt().coerceIn(0, 14) }
+        root.addView(targetSeek)
+
+        root.addView(tv("真峰值天花板 (-3.0 ~ 0.0 dBTP):"))
+        ceilingSeek = SeekBar(this).apply { max = 30; progress = ((3.0 + prefs.getFloat("ceiling_db", -1.2f)) * 10).toInt().coerceIn(0, 30) }
+        root.addView(ceilingSeek)
+
+        btn("1. 保存设置并同步到 KSU 模块 (需 root)") { saveSettings(); syncToRoot() }
+        btn("2. 立即运行 192k 有损模拟对比测试 + 标准/小模型验证") { runSyntheticTest() }
+        btn("3. 选择本地 WAV 音乐进行离线强化 + 达标验证 (支持 96k/192k)") { pickWav() }
+        btn("4. 通过 hf-mirror 镜像下载 Audiobox 音质模型 (PQ 制作质量分, 约126MB)") { downloadAudiobox() }
+        btn("5. 用已下载的 Audiobox PQ 模型给测试信号打分 (可选大模型抽检)") { runAudioboxScore() }
+
+        root.addView(tv("运行日志 / 验证报告:", 15f, true))
+        logView = tv("就绪。提示：小米平板5 请优先选「Dolby 协同前级」预设，保留并增强原厂杜比全景声。", 12f)
+        root.addView(logView)
+
+        setContentView(scroll)
+    }
+
+    private fun defaultPresetForDevice(): Int {
+        val fp = "${Build.MANUFACTURER} ${Build.BRAND} ${Build.DEVICE} ${Build.MODEL}".lowercase()
+        return if (fp.contains("nabu") || fp.contains("xiaomi") || fp.contains("redmi")) NativeMaster.PRESET_DOLBY_COPROC else NativeMaster.PRESET_HIFI
+    }
+
+    private fun getStatusSummary(): String {
+        val fp = "${Build.MANUFACTURER} ${Build.BRAND} ${Build.MODEL} (${Build.DEVICE})"
+        val fam = when {
+            Build.MANUFACTURER.equals("Xiaomi", true) || Build.BRAND.equals("redmi", true) -> "小米系 (适配 MiSound / 哈曼卡顿 / 杜比)"
+            Build.BRAND.equals("OPPO", true) || Build.BRAND.equals("OnePlus", true) || Build.BRAND.equals("realme", true) -> "欧加系 (适配 AudioX / OReality / Spatializer)"
+            else -> "其他品牌 (仅通用母带链有效)"
+        }
+        val gpu = runCatching { NativeMaster.nativeGpuInfo(0) }.getOrDefault("GPU 不可用")
+        return "设备: $fp\n识别: $fam\n计算后端: $gpu"
+    }
+
+    private fun currentParams() = intArrayOf(presetSpinner.selectedItemPosition, exciterSeek.progress, widthSeek.progress + 80).let {
+        floatArrayOf(it[0].toFloat(), it[1].toFloat(), it[2].toFloat(), -24f + targetSeek.progress, -3f + ceilingSeek.progress / 10f)
+    }
+
+    private fun saveSettings() {
+        val f = currentParams()
+        prefs.edit()
+            .putInt("preset", f[0].toInt())
+            .putInt("exciter", f[1].toInt())
+            .putInt("width", f[2].toInt())
+            .putFloat("target_lufs", -f[3])
+            .putFloat("ceiling_db", -f[4])
+            .apply()
+    }
+
+    private fun syncToRoot() {
+        val f = currentParams()
+        val preset = f[0].toInt(); val exc = f[1].toInt(); val w = f[2].toInt()
+        val tl = f[3]; val ceil = f[4]
+        thread {
+            val cmd = """
+                mkdir -p /data/adb/auralis
+                [ -f /data/adb/auralis/config.conf ] || touch /data/adb/auralis/config.conf
+                for kv in enabled=1 preset=$preset width=$w exciter=$exc bass=0 treble=0 target_lufs=$tl ceiling=$ceil; do
+                  k=${'$'}{kv%%=*}; v=${'$'}{kv#*=}
+                  if grep -q "^${'$'}k=" /data/adb/auralis/config.conf; then
+                    sed -i "s|^${'$'}k=.*|${'$'}k=${'$'}v|" /data/adb/auralis/config.conf
+                  else
+                    echo "${'$'}k=${'$'}v" >> /data/adb/auralis/config.conf
+                  fi
+                done
+                chmod 666 /data/adb/auralis/config.conf
+                for kv in enabled preset width exciter bass treble target_lufs ceiling; do
+                  v=$(grep "^${'$'}kv=" /data/adb/auralis/config.conf | tail -n1 | cut -d= -f2)
+                  resetprop -n -p "persist.auralis.${'$'}kv" "${'$'}v" 2>/dev/null || setprop "persist.auralis.${'$'}kv" "${'$'}v"
+                done
+            """.trimIndent()
+            val p = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
+            val rc = p.waitFor()
+            runOnUiThread { appendLog(if (rc == 0) "✅ 已通过 root 同步到 KSU 模块属性 (persist.auralis.*)，全局实时生效。\n" else "⚠️ 未获取 root (su 返回 $rc)。你仍可在本 App 内做离线母带和验证。\n") }
+        }
+    }
+
+    private fun runSyntheticTest() {
+        statusText.text = "正在生成测试信号并运行强化引擎…"
+        thread {
+            try {
+                val sr = 48000
+                val raw = TestSignalGenerator.generate192kStyle(sr, 10.0)
+                val f = currentParams()
+                val targetLufs = f[3]
+                val out: FloatArray = NativeMaster.Session(
+                    sr, 2, preset = f[0].toInt(), exciterPct = f[1].toInt(), widthPct = f[2].toInt(),
+                    targetLufs = targetLufs, ceilingDb = f[4]
+                ).use { it.process(raw) }
+
+                val verifier = CertificationVerifier { feats ->
+                    TinyModelRunner(this).use { m -> m.predict(feats) }
+                }
+                val report = verifier.verify(raw, out, sr, 2, targetLufs)
+
+                // Write test output wav to cache so user can pull/listen if desired
+                val dir = File(getExternalFilesDir(null), "tests")
+                dir.mkdirs()
+                val wavFile = File(dir, "enhanced_test_${System.currentTimeMillis()}.wav")
+                // Re-master to file not needed (out is already float array); save compact report + wav via helper
+                saveFloatWav(wavFile, out, sr, 2)
+
+                lastReportText = report.toMarkdown() + "\n测试母带音频已保存: ${wavFile.absolutePath}\n"
+                runOnUiThread {
+                    appendLog(lastReportText)
+                    statusText.text = "测试完成: ${if (report.overallPass) "达标" else "部分指标待调"}"
+                }
+            } catch (t: Throwable) {
+                runOnUiThread { appendLog("测试失败: ${t.stackTraceToString()}\n") }
+            }
+        }
+    }
+
+    private fun saveFloatWav(file: File, data: FloatArray, sr: Int, ch: Int) {
+        java.io.FileOutputStream(file).use { fos ->
+            val bytes = data.size * 4
+            val bb = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            bb.put("RIFF".toByteArray()); bb.putInt(36 + bytes); bb.put("WAVE".toByteArray())
+            bb.put("fmt ".toByteArray()); bb.putInt(16); bb.putShort(3.toShort()); bb.putShort(ch.toShort()); bb.putInt(sr)
+            bb.putInt(sr * ch * 4); bb.putShort((ch * 4).toShort()); bb.putShort(32.toShort())
+            bb.put("data".toByteArray()); bb.putInt(bytes)
+            fos.write(bb.array())
+            val buf = java.nio.ByteBuffer.allocate(8192 * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            var off = 0
+            while (off < data.size) {
+                buf.clear()
+                val n = minOf(8192, data.size - off)
+                for (i in 0 until n) buf.putFloat(data[off + i])
+                fos.write(buf.array(), 0, n * 4)
+                off += n
+            }
+        }
+    }
+
+    private fun pickWav() {
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "audio/*"; addCategory(Intent.CATEGORY_OPENABLE) }
+        startActivityForResult(Intent.createChooser(intent, "选择 WAV 音乐"), PICK_WAV)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PICK_WAV && resultCode == Activity.RESULT_OK && data?.data != null) {
+            masterLocalFile(data.data!!)
+        }
+    }
+
+    private fun masterLocalFile(uri: Uri) {
+        statusText.text = "正在离线母带处理中（流式低内存模式）…"
+        thread {
+            try {
+                val src = File(cacheDir, "input_pick.wav")
+                contentResolver.openInputStream(uri)!!.use { ins -> FileOutputStream(src).use { ins.copyTo(it) } }
+                val h = WavIo.readHeader(src)
+                val f = currentParams()
+                val outDir = File(getExternalFilesDir(null), "mastered"); outDir.mkdirs()
+                val ts = SimpleDateFormat("MMdd_HHmmss", Locale.US).format(Date())
+                val outFile = File(outDir, "Auralis_${h.sampleRate}Hz_$ts.wav")
+                val info = WavIo.masterWavStream(src, outFile, f[0].toInt(), f[1].toInt(), f[2].toInt(), f[3], f[4], 96000, false, 0)
+
+                // Read back a bounded 20s sample to compute BS.1770 & spectrum metrics without OOM
+                val sampleFrames = minOf(96000 * 20, 96000 * 2)
+                val sample = FloatArray(sampleFrames * h.channels)
+                val outHeader = WavIo.readHeader(outFile)
+                val raf = java.io.RandomAccessFile(outFile, "r"); raf.seek(outHeader.dataOffset)
+                val bytes = ByteArray(minOf(sample.size * 4, outHeader.dataBytes).toInt()); raf.readFully(bytes); raf.close()
+                val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                val nF = minOf(sample.size, bytes.size / 4)
+                for (i in 0 until nF) sample[i] = bb.float
+                val lufs = ItuBs1770.measure(sample, outHeader.sampleRate, outHeader.channels)
+                src.delete()
+
+                runOnUiThread {
+                    appendLog("""🎵 离线母带完成: ${outFile.absolutePath}
+$info
+成品大小: %.1f MB
+抽样响度: %.2f LUFS | 真峰值: %.2f dBTP | LRA: %.1f LU
+（20kHz 以上谐波延展已写入 96kHz 高解析容器，可直接播放试听）
+""".format(outFile.length() / 1048576.0, lufs.integratedLufs, lufs.truePeakDbtp, lufs.loudnessRangeLu))
+                    statusText.text = "离线母带已导出到 Android/data/com.auralis.hifi/files/mastered/"
+                }
+            } catch (t: Throwable) {
+                runOnUiThread { appendLog("离线母带失败: ${t.message}\n") }
+            }
+        }
+    }
+
+    private fun downloadAudiobox() {
+        statusText.text = "正在从 hf-mirror.com 下载 Audiobox 模型…"
+        thread {
+            try {
+                val m = HuggingFaceMirror.PRESETS[0]
+                val file = HuggingFaceMirror.download(this, m) { done, total ->
+                    runOnUiThread { statusText.text = "HF 镜像下载中: %.1f / %.1f MB" .format(done / 1048576.0, total / 1048576.0) }
+                }
+                runOnUiThread { appendLog("✅ 模型已下载: ${file.absolutePath}\nSHA-256: ${HuggingFaceMirror.sha256(file)}\n") }
+            } catch (t: Throwable) {
+                runOnUiThread { appendLog("下载失败: ${t.message}\n") }
+            }
+        }
+    }
+
+    private fun runAudioboxScore() {
+        thread {
+            try {
+                val m = HuggingFaceMirror.PRESETS[0]
+                val f = HuggingFaceMirror.localFile(this, m)
+                if (!f.exists()) { runOnUiThread { appendLog("请先用按钮 4 下载 Audiobox 模型。\n") }; return@thread }
+                runOnUiThread { statusText.text = "Audiobox 模型加载中（单实例按需，完成即释放 RAM）…" }
+                val raw = TestSignalGenerator.generate192kStyle(16000, 10.0)
+                val enh = NativeMaster.Session(16000, 2).use { it.process(raw) }
+                // downmix mono
+                fun mono(x: FloatArray) = FloatArray(x.size / 2) { (x[2 * it] + x[2 * it + 1]) * 0.5f }
+                val runner = AudioboxRunner(f)
+                val sBefore = runner.score(mono(raw))
+                val sAfter = runner.score(mono(enh))
+                runner.close()
+                runOnUiThread {
+                    appendLog("""🧠 Meta Audiobox Aesthetics 模型评分 (1-10):
+维度: CE(听感愉悦) / CU(可用性) / PC(复杂度) / PQ(制作质量)
+• 强化前: ${sBefore.joinToString { "%.2f".format(it) }}
+• 强化后: ${sAfter.joinToString { "%.2f".format(it) }}
+模型内存已释放。
+""")
+                }
+            } catch (t: Throwable) {
+                runOnUiThread { appendLog("Audiobox 推理失败: ${t.message}\n") }
+            }
+        }
+    }
+
+    private fun appendLog(s: String) {
+        logView.append(s + "\n")
+    }
+}

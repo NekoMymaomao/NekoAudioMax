@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Auralis HiFi</string>
+    <string name="xposed_desc">小米 / 欧加 Hi-Res 与厂商音效解锁 + 母带级实时强化与认证级指标验证</string>
+</resources>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Auralis HiFi Master</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>Auralis HiFi Master</h1><p id="brandInfo">Hi-Res / Dolby 级实时母带引擎</p></header>
+<main>
+  <section class="card">
+    <label class="row">启用全局母带链 <input type="checkbox" id="enabled"></label>
+    <label class="row">目标预设
+      <select id="preset">
+        <option value="0">HiFi 清透母带 (Harman 平滑)</option>
+        <option value="1">Dolby 协同前级 (小米平板5 官方杜比专用)</option>
+        <option value="2">Harman Reference 2018 曲线</option>
+        <option value="3">Custom / 纯母带限制器</option>
+      </select>
+    </label>
+    <label>声场宽度 <span id="widthV"></span><input type="range" id="width" min="80" max="170"></label>
+    <label>高频泛音延展 (192k 补偿) <span id="exciterV"></span><input type="range" id="exciter" min="0" max="100"></label>
+    <label>低频增益 (dB) <span id="bassV"></span><input type="range" id="bass" min="-4" max="6" step="0.5"></label>
+    <label>高频空气感 (dB) <span id="trebleV"></span><input type="range" id="treble" min="-4" max="6" step="0.5"></label>
+    <label>目标响度 (LUFS, EBU R128 / Spotify -14) <span id="target_lufsV"></span><input type="range" id="target_lufs" min="-24" max="-10" step="0.5"></label>
+    <label>真峰值上限 (dBTP, Dolby 规范 -1.0) <span id="ceilingV"></span><input type="range" id="ceiling" min="-3" max="0" step="0.1"></label>
+    <button onclick="save()">应用配置（实时生效）</button>
+  </section>
+  <section class="card">
+    <h2>标准达标自检</h2>
+    <button onclick="runCheck()">运行 BS.1770 / R128 / JAS Hi-Res 信号检测</button>
+    <pre id="out">点击上方按钮开始检测…</pre>
+  </section>
+</main>
+<script src="kernelsu.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

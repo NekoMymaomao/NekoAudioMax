@@ -1,0 +1,2 @@
+-keep class * extends io.github.libxposed.api.XposedModule { *; }
+-keep public class * implements de.robv.android.xposed.IXposedHookLoadPackage { public *; }
