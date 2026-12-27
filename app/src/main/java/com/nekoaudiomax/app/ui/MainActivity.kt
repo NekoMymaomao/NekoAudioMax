@@ -1,5 +1,7 @@
 package com.nekoaudiomax.app.ui
 
+import com.nekoaudiomax.app.R
+
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -171,6 +173,7 @@ class MainActivity : AppCompatActivity() {
         actions.addView(btn("4. 通过 hf-mirror 镜像下载 Audiobox 音质模型 (PQ 制作质量分, 约126MB)") { downloadAudiobox() })
         actions.addView(btn("5. 用已下载的 Audiobox PQ 模型给最近母带/测试信号打分 (可选大模型抽检)") { runAudioboxScore() })
         actions.addView(btn("6. 真机音频链路诊断 (AudioFlinger / 属性 / GPU)") { runDiagnostics() })
+        actions.addView(btn("7. 澄音式只读校验 (AudioEffect 枚举 + 审计文件)") { runChengyinStyleVerify() })
         root.addView(actions)
 
         val logs = card()
@@ -255,6 +258,7 @@ class MainActivity : AppCompatActivity() {
         val f = currentParams()
         val preset = f[0].toInt(); val exc = f[1].toInt(); val w = f[2].toInt()
         val tl = f[3]; val ceil = f[4]
+        val bass = currentBassDb()
         thread {
             val cmd = """
                 mkdir -p /data/adb/nekoaudio
@@ -491,6 +495,29 @@ $info
             } catch (t: Throwable) {
                 runOnUiThread { appendLog("Audiobox 推理失败: ${t.message}\n") }
             }
+        }
+    }
+
+    private fun runChengyinStyleVerify() {
+        thread {
+            val out = StringBuilder("=== NekoAudioMax 澄音式只读校验 ===\n")
+            try {
+                val classes = arrayOf(
+                    "android.media.audiofx.BassBoost", "android.media.audiofx.Virtualizer",
+                    "android.media.audiofx.Equalizer", "android.media.audiofx.LoudnessEnhancer"
+                )
+                val desc = android.media.audiofx.AudioEffect.queryEffects()
+                out.appendLine("AudioEffect.queryEffects() 条目: ${desc.size}")
+                for (d in desc) out.appendLine("  ${d.name} | ${d.implementor} | ${d.uuid}")
+                val audit = java.io.File("/sdcard/Download/nekoaudio-audit.txt")
+                out.appendLine("只读审计文件: ${if (audit.exists()) "存在 ${audit.length()} B" else "未生成（先刷入 KSU 模块触发 customize.sh）"}")
+                val conf = java.io.File("/data/adb/nekoaudio/config.conf")
+                out.appendLine("模块配置: ${if (conf.canRead()) conf.readText().trim().replace("\n", "; ") else "不可读（需 root / 未安装模块）"}")
+                out.appendLine("判定: ${if (desc.any { it.implementor.contains("NekoAudioMax", true) || it.name.contains("NekoAudioMax", true) }) "已发现 NekoAudioMax 音效" else "尚未发现 NekoAudioMax 音效，请检查 KSU 挂载与 SELinux"}")
+            } catch (t: Throwable) {
+                out.appendLine("校验失败: ${t.javaClass.simpleName}: ${t.message}")
+            }
+            runOnUiThread { appendLog(out.toString()) }
         }
     }
 
