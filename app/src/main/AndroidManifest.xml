@@ -13,7 +13,7 @@
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Auralis"
+        android:theme="@style/Theme.NekoAudioMax"
         android:usesCleartextTraffic="false">
         <meta-data android:name="xposedmodule" android:value="true" />
         <meta-data android:name="xposeddescription" android:value="@string/xposed_desc" />
@@ -26,6 +26,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <provider android:name=".hook.HookPrefsProvider" android:authorities="com.auralis.hifi.prefs" android:exported="true" android:grantUriPermissions="true" />
+        <provider android:name=".hook.HookPrefsProvider" android:authorities="com.nekoaudiomax.app.prefs" android:exported="true" android:grantUriPermissions="true" />
     </application>
 </manifest>

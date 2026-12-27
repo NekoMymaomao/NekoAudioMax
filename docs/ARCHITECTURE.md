@@ -1,4 +1,4 @@
-# Auralis HiFi Master — 系统架构与工程规范
+# NekoAudioMax — 系统架构与工程规范
 
 目标：在 KernelSU / Magisk + LSPosed 环境下，为小米（MIUI / HyperOS）与欧加（ColorOS / OxygenOS / realme UI）提供面向 **192 kbps 有损与普通无损音乐** 的实时母带强化引擎，并基于 **公开声学标准 + 嵌入式小模型** 做可复现的达标验证。
 
@@ -7,7 +7,7 @@
 2. 杜比（Dolby Atmos / Dolby Audio）官方 Logo 与认证属于 Dolby 授权硬件 + 实验室流程，本模块提供的是符合公开工程规范（-31 LKFS Dialnorm 参考、-1.0 dBTP 真峰值、声道兼容与低频单声道化）的母带处理与对标检测，不冒充官方认证证书。
 
 ## 分层架构
-- **L1 Root / HAL 层 (native/ + module/)**：C11 实现的 `libauralis.so`（AOSP Audio Effect HAL v3 ABI），插入 `<postprocess>` 链尾。64-bit double 内部运算，支持 48/96/192 kHz，限制器前瞻 1.5 ms。
+- **L1 Root / HAL 层 (native/ + module/)**：C11 实现的 `libnekoaudio.so`（AOSP Audio Effect HAL v3 ABI），插入 `<postprocess>` 链尾。64-bit double 内部运算，支持 48/96/192 kHz，限制器前瞻 1.5 ms。
 - **L2 LSPosed 厂商策略层 (app/.../hook/)**：仅适配小米与欧加；解锁 Hi-Res、哈曼卡顿（小米）、AudioX / OReality / Spatializer（欧加）相关系统属性与设置页开关，拦截强制 48 kHz 重采样偏好（在系统允许的设备上启用 Direct/Hi-Res 偏好）。
 - **L3 DSP 核心 (Kotlin dsp/ + native/src/dsp.c)**：两端共享同一套参数定义（`DspPreset.kt` 与 `dsp.h`）：
   - Harman Reference / HiFi / Cinema 参数化 EQ（RBJ 双二阶滤波器）

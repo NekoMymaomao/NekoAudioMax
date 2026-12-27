@@ -1,4 +1,4 @@
-package com.auralis.hifi.verify
+package com.nekoaudiomax.app.verify
 
 import kotlin.math.*
 
@@ -20,7 +20,7 @@ data class CertificationReport(
     val overallPass: Boolean get() = passes.all { it.second }
 
     fun toMarkdown(): String = buildString {
-        appendLine("# Auralis 音质达标验证报告")
+        appendLine("# NekoAudioMax 音质达标验证报告")
         appendLine("综合结论: **${if (overallPass) "达标 (PASS)" else "未达标 (FAIL)"}**")
         appendLine()
         appendLine("## 公开声学标准指标")

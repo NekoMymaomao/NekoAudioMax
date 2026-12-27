@@ -1,4 +1,4 @@
-package com.auralis.hifi.hook
+package com.nekoaudiomax.app.hook
 
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -7,13 +7,13 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 
-/** Lets hooked system packages read Auralis master settings via ContentResolver.call(). */
+/** Lets hooked system packages read NekoAudioMax master settings via ContentResolver.call(). */
 class HookPrefsProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
     override fun getType(uri: Uri): String? = "application/json"
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
         val ctx = context ?: return MatrixCursor(arrayOf("v"))
-        val p = ctx.getSharedPreferences("auralis_settings", Context.MODE_PRIVATE)
+        val p = ctx.getSharedPreferences("nekoaudio_settings", Context.MODE_PRIVATE)
         return MatrixCursor(arrayOf("v")).apply {
             addRow(arrayOf(p.getInt("preset", 1).toString()))
             addRow(arrayOf(p.getInt("exciter", 60).toString()))

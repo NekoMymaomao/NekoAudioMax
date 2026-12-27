@@ -1,7 +1,7 @@
 /*
- * libauralis.so - Hi-Fi / Dolby-inspired mastering effect for Android AudioFlinger.
+ * libnekoaudio.so - Hi-Fi / Dolby-inspired mastering effect for Android AudioFlinger.
  * Registers as OUTPUT post-processing effect (EFFECT_FLAG_TYPE_POST_PROC | INSERT_LAST).
- * Configured live via persist.auralis.* properties.
+ * Configured live via persist.nekoaudio.* properties.
  */
 #include "audio_effect.h"
 #include "dsp.h"
@@ -13,7 +13,7 @@
 #include <android/log.h>
 #include <time.h>
 
-#define LOG_TAG "AuralisEffect"
+#define LOG_TAG "NekoAudioMaxEffect"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__)
 
@@ -31,13 +31,13 @@ typedef struct {
     int channels;
     uint8_t in_format, out_format;
     uint8_t in_access, out_access;
-    AuralisDsp dsp;
+    NekoAudioMaxDsp dsp;
     float* fbuf;
     size_t fbuf_cap;
     time_t last_cfg_check;
     int p_enabled, p_preset, p_width, p_exciter;
     float p_bass, p_treble, p_target_lufs, p_ceiling;
-} AuralisCtx;
+} NekoAudioMaxCtx;
 
 static int prop_int(const char* k, int def) {
     char v[PROP_VALUE_MAX]; int n = __system_property_get(k, v);
@@ -48,18 +48,18 @@ static float prop_float(const char* k, float def) {
     return n > 0 ? strtof(v, NULL) : def;
 }
 
-static void load_props(AuralisCtx* c) {
-    c->p_enabled = prop_int("persist.auralis.enabled", 1);
-    c->p_preset = prop_int("persist.auralis.preset", 0);
-    c->p_width = prop_int("persist.auralis.width", 118);
-    c->p_exciter = prop_int("persist.auralis.exciter", 45);
-    c->p_bass = prop_float("persist.auralis.bass", 0.0f);
-    c->p_treble = prop_float("persist.auralis.treble", 0.0f);
-    c->p_target_lufs = prop_float("persist.auralis.target_lufs", -14.0f);
-    c->p_ceiling = prop_float("persist.auralis.ceiling", -1.0f);
+static void load_props(NekoAudioMaxCtx* c) {
+    c->p_enabled = prop_int("persist.nekoaudio.enabled", 1);
+    c->p_preset = prop_int("persist.nekoaudio.preset", 0);
+    c->p_width = prop_int("persist.nekoaudio.width", 118);
+    c->p_exciter = prop_int("persist.nekoaudio.exciter", 45);
+    c->p_bass = prop_float("persist.nekoaudio.bass", 0.0f);
+    c->p_treble = prop_float("persist.nekoaudio.treble", 0.0f);
+    c->p_target_lufs = prop_float("persist.nekoaudio.target_lufs", -14.0f);
+    c->p_ceiling = prop_float("persist.nekoaudio.ceiling", -1.0f);
     c->dsp.enabled = c->p_enabled;
     if (c->configured) {
-        auralis_set_params(&c->dsp, c->p_preset, c->p_width, c->p_exciter,
+        nekoaudio_set_params(&c->dsp, c->p_preset, c->p_width, c->p_exciter,
                            c->p_bass, c->p_treble, c->p_target_lufs, c->p_ceiling);
     }
 }
@@ -72,12 +72,12 @@ static void fill_desc(effect_descriptor_t* d) {
     d->flags = EFFECT_FLAG_TYPE_POST_PROC | EFFECT_FLAG_INSERT_LAST | EFFECT_FLAG_VOLUME_NONE;
     d->cpuLoad = 45;
     d->memoryUsage = 256;
-    strncpy(d->name, "Auralis HiFi Mastering", EFFECT_STRING_LEN - 1);
-    strncpy(d->implementor, "Auralis", EFFECT_STRING_LEN - 1);
+    strncpy(d->name, "NekoAudioMaxing", EFFECT_STRING_LEN - 1);
+    strncpy(d->implementor, "NekoAudioMax", EFFECT_STRING_LEN - 1);
 }
 
 static int32_t a_process(effect_handle_t self, audio_buffer_t* in, audio_buffer_t* out) {
-    AuralisCtx* c = (AuralisCtx*)self;
+    NekoAudioMaxCtx* c = (NekoAudioMaxCtx*)self;
     if (!c || !in || !out || !in->raw || !out->raw) return -EINVAL;
     size_t frames = in->frameCount;
     if (out->frameCount < frames) frames = out->frameCount;
@@ -92,7 +92,7 @@ static int32_t a_process(effect_handle_t self, audio_buffer_t* in, audio_buffer_
     size_t n = frames * (size_t)ch;
     if (c->in_format == AUDIO_FORMAT_PCM_FLOAT) {
         if (in->f32 != out->f32) memmove(out->f32, in->f32, n * sizeof(float));
-        auralis_process_float(&c->dsp, out->f32, frames, ch, !c->host_enabled);
+        nekoaudio_process_float(&c->dsp, out->f32, frames, ch, !c->host_enabled);
         return 0;
     }
     if (n > c->fbuf_cap) {
@@ -105,7 +105,7 @@ static int32_t a_process(effect_handle_t self, audio_buffer_t* in, audio_buffer_
     } else {
         for (size_t i = 0; i < n; i++) c->fbuf[i] = in->s16[i] / 32768.0f;
     }
-    auralis_process_float(&c->dsp, c->fbuf, frames, ch, !c->host_enabled);
+    nekoaudio_process_float(&c->dsp, c->fbuf, frames, ch, !c->host_enabled);
     if (c->out_format == AUDIO_FORMAT_PCM_FLOAT) {
         for (size_t i = 0; i < n; i++) {
             float v = c->fbuf[i]; if (v > 1.0f) v = 1.0f; else if (v < -1.0f) v = -1.0f;
@@ -133,7 +133,7 @@ static int32_t a_process(effect_handle_t self, audio_buffer_t* in, audio_buffer_
     return 0;
 }
 
-static void read_cfg(AuralisCtx* c, const buffer_config_t* in, const buffer_config_t* out) {
+static void read_cfg(NekoAudioMaxCtx* c, const buffer_config_t* in, const buffer_config_t* out) {
     c->sample_rate = in->samplingRate ? in->samplingRate : 48000;
     uint32_t mask = in->channels;
     c->channels = mask ? __builtin_popcount(mask) : 2;
@@ -146,7 +146,7 @@ static void read_cfg(AuralisCtx* c, const buffer_config_t* in, const buffer_conf
 
 static int32_t a_command(effect_handle_t self, uint32_t cmd, uint32_t cmdSize,
                          void* pCmd, uint32_t* replySize, void* pReply) {
-    AuralisCtx* c = (AuralisCtx*)self;
+    NekoAudioMaxCtx* c = (NekoAudioMaxCtx*)self;
     if (!c) return -EINVAL;
     switch (cmd) {
         case EFFECT_CMD_INIT:
@@ -156,7 +156,7 @@ static int32_t a_command(effect_handle_t self, uint32_t cmd, uint32_t cmdSize,
             if (!pCmd || cmdSize < sizeof(effect_config_t) || !replySize || !pReply || *replySize < sizeof(int)) return -EINVAL;
             effect_config_t* ec = (effect_config_t*)pCmd;
             read_cfg(c, &ec->inputCfg, &ec->outputCfg);
-            auralis_init(&c->dsp, c->sample_rate, c->channels);
+            nekoaudio_init(&c->dsp, c->sample_rate, c->channels);
             load_props(c);
             c->configured = 1;
             *(int*)pReply = 0;
@@ -175,7 +175,7 @@ static int32_t a_command(effect_handle_t self, uint32_t cmd, uint32_t cmdSize,
             }
             return 0;
         case EFFECT_CMD_RESET:
-            auralis_reset(&c->dsp);
+            nekoaudio_reset(&c->dsp);
             return 0;
         case EFFECT_CMD_ENABLE:
             c->host_enabled = 1; load_props(c);
@@ -191,7 +191,7 @@ static int32_t a_command(effect_handle_t self, uint32_t cmd, uint32_t cmdSize,
             uint32_t param = *(uint32_t*)pCmd;
             if (param == 0xA0 && replySize && pReply) {
                 double st[7];
-                auralis_get_stats(&c->dsp, &st[0], &st[1], &st[2], &st[3], &st[4], &st[5], &st[6]);
+                nekoaudio_get_stats(&c->dsp, &st[0], &st[1], &st[2], &st[3], &st[4], &st[5], &st[6]);
                 uint32_t* r = (uint32_t*)pReply;
                 uint32_t need = 8 + sizeof(st);
                 if (*replySize < need) { *replySize = need; return 0; }
@@ -221,7 +221,7 @@ static int32_t a_command(effect_handle_t self, uint32_t cmd, uint32_t cmdSize,
 }
 
 static int32_t a_get_desc(effect_handle_t self, effect_descriptor_t* d) {
-    AuralisCtx* c = (AuralisCtx*)self;
+    NekoAudioMaxCtx* c = (NekoAudioMaxCtx*)self;
     if (!c || !d) return -EINVAL;
     *d = c->desc; return 0;
 }
@@ -235,20 +235,20 @@ static int32_t lib_create(const effect_uuid_t* uuid, int32_t sessionId, int32_t 
     if (!uuid || !pHandle) return -EINVAL;
     if (memcmp(uuid, &kImplUuid, sizeof(effect_uuid_t)) != 0 &&
         memcmp(uuid, &kTypeUuid, sizeof(effect_uuid_t)) != 0) return -EINVAL;
-    AuralisCtx* c = (AuralisCtx*)calloc(1, sizeof(*c));
+    NekoAudioMaxCtx* c = (NekoAudioMaxCtx*)calloc(1, sizeof(*c));
     if (!c) return -ENOMEM;
     c->itfe = &kIface;
     fill_desc(&c->desc);
     c->sample_rate = 48000; c->channels = 2;
     c->in_format = c->out_format = AUDIO_FORMAT_PCM_16_BIT;
     c->out_access = EFFECT_BUFFER_ACCESS_WRITE;
-    auralis_init(&c->dsp, c->sample_rate, c->channels);
+    nekoaudio_init(&c->dsp, c->sample_rate, c->channels);
     load_props(c);
     *pHandle = (effect_handle_t)c;
     return 0;
 }
 static int32_t lib_release(effect_handle_t h) {
-    AuralisCtx* c = (AuralisCtx*)h;
+    NekoAudioMaxCtx* c = (NekoAudioMaxCtx*)h;
     if (!c) return -EINVAL;
     free(c->fbuf); free(c); return 0;
 }
@@ -261,8 +261,8 @@ __attribute__((visibility("default")))
 audio_effect_library_t AUDIO_EFFECT_LIBRARY_INFO_SYM = {
     .tag = AUDIO_EFFECT_LIBRARY_TAG,
     .version = EFFECT_LIBRARY_API_VERSION,
-    .name = "Auralis HiFi",
-    .implementor = "Auralis",
+    .name = "NekoAudioMax",
+    .implementor = "NekoAudioMax",
     .create_effect = lib_create,
     .release_effect = lib_release,
     .get_descriptor = lib_desc,

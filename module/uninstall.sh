@@ -1,2 +1,2 @@
 #!/system/bin/sh
-rm -rf /data/adb/auralis
+rm -rf /data/adb/nekoaudio

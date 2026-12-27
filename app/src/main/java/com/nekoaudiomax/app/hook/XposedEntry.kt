@@ -1,4 +1,4 @@
-package com.auralis.hifi.hook
+package com.nekoaudiomax.app.hook
 
 import android.content.ContentResolver
 import android.media.AudioAttributes
@@ -53,9 +53,9 @@ class XposedEntry : IXposedHookLoadPackage {
                 }
             })
             // Keep audio playback offload/direct preference enabled on Hi-Res content
-            XposedBridge.log("[Auralis] Framework audio Hi-Res hooks installed (xiaomi=$xiaomi, oplus=$oplus)")
+            XposedBridge.log("[NekoAudioMax] Framework audio Hi-Res hooks installed (xiaomi=$xiaomi, oplus=$oplus)")
         } catch (t: Throwable) {
-            XposedBridge.log("[Auralis] Framework hook partial skip: ${t.message}")
+            XposedBridge.log("[NekoAudioMax] Framework hook partial skip: ${t.message}")
         }
     }
 
@@ -104,7 +104,7 @@ class XposedEntry : IXposedHookLoadPackage {
                     }
                 })
             }
-            XposedBridge.log("[Auralis] Xiaomi MiSound / HarmanKardon / Hi-Res hooks active")
+            XposedBridge.log("[NekoAudioMax] Xiaomi MiSound / HarmanKardon / Hi-Res hooks active")
         }
     }
 
@@ -134,7 +134,7 @@ class XposedEntry : IXposedHookLoadPackage {
                     }
                 })
             }
-            XposedBridge.log("[Auralis] OPlus AudioX / OReality / Spatializer hooks active")
+            XposedBridge.log("[NekoAudioMax] OPlus AudioX / OReality / Spatializer hooks active")
         }
     }
 }

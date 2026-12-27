@@ -16,15 +16,15 @@ graph = helper.make_graph([
     helper.make_node("MatMul", ["features", "W"], ["mm"]),
     helper.make_node("Add", ["mm", "B"], ["logits"]),
     helper.make_node("Softmax", ["logits"], ["probabilities"], axis=1),
-], "auralis_quality_tiny", [helper.make_tensor_value_info("features", TensorProto.FLOAT, [1, 40])],
+], "nekoaudio_quality_tiny", [helper.make_tensor_value_info("features", TensorProto.FLOAT, [1, 40])],
    [helper.make_tensor_value_info("probabilities", TensorProto.FLOAT, [1, 3])],
    initializer=[
        helper.make_tensor("W", TensorProto.FLOAT, W.shape, W.flatten().tolist()),
        helper.make_tensor("B", TensorProto.FLOAT, b.shape, b.tolist()),
    ])
-model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 13)], producer_name="auralis")
+model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 13)], producer_name="nekoaudio")
 model.ir_version = 8
 onnx.checker.check_model(model)
-out = os.path.join(os.path.dirname(__file__), "../app/src/main/assets/auralis_quality.onnx")
+out = os.path.join(os.path.dirname(__file__), "../app/src/main/assets/nekoaudio_quality.onnx")
 onnx.save(model, out)
 print("Wrote tiny model:", out, os.path.getsize(out), "bytes")

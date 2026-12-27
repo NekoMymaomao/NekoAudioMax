@@ -1,10 +1,10 @@
 /*
- * GPU compute backend for Auralis offline mastering & validation.
+ * GPU compute backend for NekoAudioMax offline mastering & validation.
  * Uses Vulkan compute (libvulkan.so loaded dynamically via dlopen so the APK never fails
  * to load on devices without Vulkan) and optional OpenCL fallback.
  *
  * Design note: audioserver SELinux domain blocks /dev/kgsl-3d0 on most ROMs, so GPU compute
- * is ONLY used in the Auralis App process (offline mastering / test rendering), never inside
+ * is ONLY used in the NekoAudioMax App process (offline mastering / test rendering), never inside
  * the HAL real-time thread.
  */
 #include "gpu_mastering.h"
@@ -16,7 +16,7 @@
 
 extern "C" {
 
-int auralis_gpu_query(int backend, AuralisGpuInfo* info) {
+int nekoaudio_gpu_query(int backend, NekoAudioMaxGpuInfo* info) {
     memset(info, 0, sizeof(*info));
     strcpy(info->backend_name, "CPU-NEON-Fallback");
     info->channels_used = 1;
@@ -55,10 +55,10 @@ int auralis_gpu_query(int backend, AuralisGpuInfo* info) {
     return 0;
 }
 
-int auralis_gpu_process_chunk(int backend, float* io, int frames, int channels, int sample_rate,
-                              float exciter_amount, float air_shelf_db, AuralisGpuInfo* info) {
-    AuralisGpuInfo q;
-    auralis_gpu_query(backend, &q);
+int nekoaudio_gpu_process_chunk(int backend, float* io, int frames, int channels, int sample_rate,
+                              float exciter_amount, float air_shelf_db, NekoAudioMaxGpuInfo* info) {
+    NekoAudioMaxGpuInfo q;
+    nekoaudio_gpu_query(backend, &q);
     if (info) *info = q;
     if (!io || frames <= 0) return -1;
     int ch = channels < 1 ? 1 : (channels > 2 ? 2 : channels);

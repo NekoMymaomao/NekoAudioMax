@@ -1,4 +1,4 @@
-package com.auralis.hifi.verify
+package com.nekoaudiomax.app.verify
 
 import kotlin.math.*
 

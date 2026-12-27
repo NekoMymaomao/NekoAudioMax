@@ -1,7 +1,7 @@
 #!/system/bin/sh
-DIR=/data/adb/auralis
+DIR=/data/adb/nekoaudio
 CONF=$DIR/config.conf
-LOG=$DIR/auralis.log
+LOG=$DIR/nekoaudio.log
 
 keys="enabled preset width exciter bass treble target_lufs ceiling vendor_mode"
 
@@ -53,7 +53,7 @@ set_prop() {
 sync_props() {
   init_conf
   for k in $keys; do
-    set_prop "persist.auralis.$k" "$(get_conf "$k")"
+    set_prop "persist.nekoaudio.$k" "$(get_conf "$k")"
   done
   chmod 0666 "$CONF" 2>/dev/null
   chmod 0777 "$DIR" 2>/dev/null
@@ -112,29 +112,29 @@ patch_all_effects_xml() {
         /system/*) _ov="$_mp$(echo "$real")" ;;
         *) _ov="$_mp/system$real" ;;
       esac
-      if grep -q "libauralis.so" "$real"; then
+      if grep -q "libnekoaudio.so" "$real"; then
         echo "already: $real"
         continue
       fi
       mkdir -p "$(dirname "$_ov")"
       awk '
-        /<\/libraries>/ && !ld { print "        <library name=\"auralis\" path=\"libauralis.so\"/>"; ld=1 }
-        /<\/effects>/ && !ed { print "        <effect name=\"auralis_master\" library=\"auralis\" uuid=\"a7a10a11-7b2c-4c3d-8e4f-a09b10c11d12\"/>"; ed=1 }
+        /<\/libraries>/ && !ld { print "        <library name=\"nekoaudio\" path=\"libnekoaudio.so\"/>"; ld=1 }
+        /<\/effects>/ && !ed { print "        <effect name=\"nekoaudio_master\" library=\"nekoaudio\" uuid=\"a7a10a11-7b2c-4c3d-8e4f-a09b10c11d12\"/>"; ed=1 }
         /<postprocess>/ { inpost=1 }
         /<\/postprocess>/ {
-          print "        <stream type=\"music\">"; print "            <apply effect=\"auralis_master\"/>"; print "        </stream>";
-          print "        <stream type=\"system\">"; print "            <apply effect=\"auralis_master\"/>"; print "        </stream>";
+          print "        <stream type=\"music\">"; print "            <apply effect=\"nekoaudio_master\"/>"; print "        </stream>";
+          print "        <stream type=\"system\">"; print "            <apply effect=\"nekoaudio_master\"/>"; print "        </stream>";
           inpost=0
         }
         { print }
         /<\/audio_effects_conf>/ && !pd {
           print "    <postprocess>";
-          print "        <stream type=\"music\"><apply effect=\"auralis_master\"/></stream>";
+          print "        <stream type=\"music\"><apply effect=\"nekoaudio_master\"/></stream>";
           print "    </postprocess>";
           pd=1
         }
       ' "$real" > "$_ov" 2>/dev/null
-      if [ -s "$_ov" ] && grep -q "libauralis.so" "$_ov"; then
+      if [ -s "$_ov" ] && grep -q "libnekoaudio.so" "$_ov"; then
         chmod 0644 "$_ov"
         chcon u:object_r:vendor_configs_file:s0 "$_ov" 2>/dev/null || true
         echo "patched: $real -> $_ov"

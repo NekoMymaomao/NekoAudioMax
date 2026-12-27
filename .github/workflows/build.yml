@@ -1,4 +1,4 @@
-name: Build Auralis (Native + APK + KSU Zip)
+name: Build NekoAudioMax (Native + APK + KSU Zip)
 
 on:
   push:
@@ -19,7 +19,7 @@ jobs:
         run: |
           echo "ANDROID_NDK=$ANDROID_NDK_ROOT" >> $GITHUB_ENV
           ls -la $ANDROID_NDK_ROOT
-      - name: Build libauralis.so (${{ matrix.abi }})
+      - name: Build libnekoaudio.so (${{ matrix.abi }})
         run: |
           NDK=$ANDROID_NDK_ROOT
           TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
@@ -32,13 +32,13 @@ jobs:
           "$TC/bin/${TARGET}-clang" -O3 -shared -fPIC -Wl,-z,max-page-size=16384 \
             -I native/src \
             native/src/effect.c native/src/dsp.c \
-            -llog -lm -o native/build/${{ matrix.abi }}/libauralis.so
-          "$TC/bin/llvm-strip" --strip-unneeded native/build/${{ matrix.abi }}/libauralis.so
-          ls -la native/build/${{ matrix.abi }}/libauralis.so
+            -llog -lm -o native/build/${{ matrix.abi }}/libnekoaudio.so
+          "$TC/bin/llvm-strip" --strip-unneeded native/build/${{ matrix.abi }}/libnekoaudio.so
+          ls -la native/build/${{ matrix.abi }}/libnekoaudio.so
       - uses: actions/upload-artifact@v4
         with:
           name: native-${{ matrix.abi }}
-          path: native/build/${{ matrix.abi }}/libauralis.so
+          path: native/build/${{ matrix.abi }}/libnekoaudio.so
 
   android:
     runs-on: ubuntu-latest
@@ -61,22 +61,22 @@ jobs:
       - name: Flatten native artifacts
         run: |
           for abi in arm64-v8a armeabi-v7a x86_64; do
-            src="native/build/native-$abi/libauralis.so"
+            src="native/build/native-$abi/libnekoaudio.so"
             mkdir -p /tmp/abi_out/$abi
-            [ -f "$src" ] && cp "$src" /tmp/abi_out/$abi/libauralis.so
+            [ -f "$src" ] && cp "$src" /tmp/abi_out/$abi/libnekoaudio.so
           done
           rm -rf native/build
           mv /tmp/abi_out native/build
-          ls -la native/build/*/libauralis.so
+          ls -la native/build/*/libnekoaudio.so
           ls -R native/build
       - name: Package KernelSU / Magisk module
         run: bash scripts/package_ksu.sh
       - name: Upload Release APK & KSU zip
         uses: actions/upload-artifact@v4
         with:
-          name: Auralis-Packages
+          name: NekoAudioMax-Packages
           path: |
-            build/Auralis-KSU-Magisk.zip
+            build/NekoAudioMax-KSU-Magisk.zip
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/app-release.apk
       - name: Publish to GitHub Release (on tag/dispatch via tag)
@@ -84,5 +84,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            build/Auralis-KSU-Magisk.zip
+            build/NekoAudioMax-KSU-Magisk.zip
             app/build/outputs/apk/release/app-release.apk

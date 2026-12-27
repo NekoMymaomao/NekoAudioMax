@@ -1,5 +1,5 @@
-#ifndef AURALIS_DSP_H
-#define AURALIS_DSP_H
+#ifndef NEKO_AUDIO_DSP_H
+#define NEKO_AUDIO_DSP_H
 #include <stdint.h>
 #include <stddef.h>
 #ifdef __cplusplus
@@ -40,16 +40,16 @@ typedef struct {
     double hf_out_power, mid_power;
     int enabled;
     int bypass;
-} AuralisDsp;
+} NekoAudioMaxDsp;
 
-enum { AURALIS_PRESET_HIFI = 0, AURALIS_PRESET_DOLBY_COPROC = 1, AURALIS_PRESET_HARMAN = 2, AURALIS_PRESET_FLAT = 3 };
+enum { NEKO_AUDIO_PRESET_HIFI = 0, NEKO_AUDIO_PRESET_DOLBY_COPROC = 1, NEKO_AUDIO_PRESET_HARMAN = 2, NEKO_AUDIO_PRESET_FLAT = 3 };
 
-void auralis_init(AuralisDsp* d, uint32_t sample_rate, int channels);
-void auralis_reset(AuralisDsp* d);
-void auralis_set_params(AuralisDsp* d, int preset, int width_pct, int exciter_pct,
+void nekoaudio_init(NekoAudioMaxDsp* d, uint32_t sample_rate, int channels);
+void nekoaudio_reset(NekoAudioMaxDsp* d);
+void nekoaudio_set_params(NekoAudioMaxDsp* d, int preset, int width_pct, int exciter_pct,
                         float bass_db, float treble_db, float target_lufs, float ceiling_dbtp);
-void auralis_process_float(AuralisDsp* d, float* io, size_t frames, int channels, int bypass);
-void auralis_get_stats(const AuralisDsp* d, double* lufs_m, double* lufs_s, double* lufs_i,
+void nekoaudio_process_float(NekoAudioMaxDsp* d, float* io, size_t frames, int channels, int bypass);
+void nekoaudio_get_stats(const NekoAudioMaxDsp* d, double* lufs_m, double* lufs_s, double* lufs_i,
                        double* gr_db, double* peak_db, double* hf_ratio_db, double* clipped_pct);
 #ifdef __cplusplus
 }

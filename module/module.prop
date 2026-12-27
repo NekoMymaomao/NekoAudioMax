@@ -1,6 +1,6 @@
-id=auralis_hifi
-name=Auralis HiFi Master
+id=nekoaudiomax
+name=Neko的AI音质增强
 version=v1.0.0
 versionCode=100
 author=NekoMymaomao
-description=Hi-Fi/Dolby-grade real-time mastering chain (EQ, harmonic bandwidth restoration, stereo field, BS.1770 loudness + true-peak limiter) for Xiaomi & OPlus. Open the WebUI or Auralis App to verify.
+description=音质提升中...

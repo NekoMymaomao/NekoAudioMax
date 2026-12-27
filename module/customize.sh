@@ -1,7 +1,7 @@
 #!/system/bin/sh
 SKIPUNZIP=0
 ui_print "=========================================="
-ui_print "  Auralis HiFi Master v1.0.0"
+ui_print "  NekoAudioMax v1.0.0"
 ui_print "  Hi-Res / Dolby-grade mastering engine"
 ui_print "=========================================="
 
@@ -24,18 +24,18 @@ case "$ARCH" in
   *) abort "! Unsupported ARCH $ARCH" ;;
 esac
 
-SRC_SO="$MODPATH/native/arm64-v8a/libauralis.so"
-[ "$LIBD" = "lib" ] && SRC_SO="$MODPATH/native/armeabi-v7a/libauralis.so"
+SRC_SO="$MODPATH/native/arm64-v8a/libnekoaudio.so"
+[ "$LIBD" = "lib" ] && SRC_SO="$MODPATH/native/armeabi-v7a/libnekoaudio.so"
 if [ ! -f "$SRC_SO" ]; then
-  SRC_SO=$(find "$MODPATH/native" -name libauralis.so 2>/dev/null | head -n1)
+  SRC_SO=$(find "$MODPATH/native" -name libnekoaudio.so 2>/dev/null | head -n1)
 fi
-[ -f "$SRC_SO" ] || abort "! libauralis.so missing in package (use GitHub Actions release zip)"
+[ -f "$SRC_SO" ] || abort "! libnekoaudio.so missing in package (use GitHub Actions release zip)"
 
 mkdir -p "$MODPATH/system/$LIBD/soundfx"
-cp -f "$SRC_SO" "$MODPATH/system/$LIBD/soundfx/libauralis.so"
+cp -f "$SRC_SO" "$MODPATH/system/$LIBD/soundfx/libnekoaudio.so"
 # also mirror into vendor/lib64/soundfx for vendor-partition AudioFlinger effect search paths
 mkdir -p "$MODPATH/system/vendor/$LIBD/soundfx"
-cp -f "$SRC_SO" "$MODPATH/system/vendor/$LIBD/soundfx/libauralis.so"
+cp -f "$SRC_SO" "$MODPATH/system/vendor/$LIBD/soundfx/libnekoaudio.so"
 
 . "$MODPATH/common/functions.sh"
 mkdir -p "$DIR"
@@ -50,8 +50,8 @@ echo "$LOGP" | while read -r l; do ui_print "  $l"; done
 echo "$LOGP" > "$DIR/patch.log"
 
 set_perm_recursive "$MODPATH" 0 0 0755 0644
-set_perm "$MODPATH/system/$LIBD/soundfx/libauralis.so" 0 0 0644
-set_perm "$MODPATH/system/vendor/$LIBD/soundfx/libauralis.so" 0 0 0644
+set_perm "$MODPATH/system/$LIBD/soundfx/libnekoaudio.so" 0 0 0644
+set_perm "$MODPATH/system/vendor/$LIBD/soundfx/libnekoaudio.so" 0 0 0644
 rm -rf "$MODPATH/native" "$MODPATH/.tmp"
 
-ui_print "- Done. Reboot, then open KernelSU WebUI or install the Auralis APK."
+ui_print "- Done. Reboot, then open KernelSU WebUI or install the NekoAudioMax APK."

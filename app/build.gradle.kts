@@ -4,10 +4,10 @@ plugins {
 }
 
 android {
-    namespace = "com.auralis.hifi"
+    namespace = "com.nekoaudiomax.app"
     compileSdk = 34
     defaultConfig {
-        applicationId = "com.auralis.hifi"
+        applicationId = "com.nekoaudiomax.app"
         minSdk = 26
         targetSdk = 34
         versionCode = 100

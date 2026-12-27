@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STAGE="$ROOT/build/ksu_stage"
-OUT="$ROOT/build/Auralis-KSU-Magisk.zip"
+OUT="$ROOT/build/NekoAudioMax-KSU-Magisk.zip"
 python3 - "$STAGE" "$OUT" <<'PY'
 import os, sys, shutil, stat, zipfile
 
@@ -23,13 +23,13 @@ for item in os.listdir(mod):
     else:
         shutil.copy2(s, d)
 
-# Place per-ABI native binaries in native/<abi>/libauralis.so
+# Place per-ABI native binaries in native/<abi>/libnekoaudio.so
 for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
-    so = os.path.join(native_out, abi, "libauralis.so")
+    so = os.path.join(native_out, abi, "libnekoaudio.so")
     if os.path.exists(so):
         dest = os.path.join(stage, "native", abi)
         os.makedirs(dest, exist_ok=True)
-        shutil.copy2(so, os.path.join(dest, "libauralis.so"))
+        shutil.copy2(so, os.path.join(dest, "libnekoaudio.so"))
 
 # Clean legacy path placeholders if any
 for p in ("common/clarifae-ctl",):
@@ -38,13 +38,13 @@ for p in ("common/clarifae-ctl",):
 # Update customize.sh to pick x86_64 too
 cust = os.path.join(stage, "customize.sh")
 txt = open(cust).read()
-txt = txt.replace('SRC_SO="$MODPATH/native/arm64-v8a/libauralis.so"\n[ "$LIBD" = "lib" ] && SRC_SO="$MODPATH/native/armeabi-v7a/libauralis.so"',
-'''SRC_SO="$MODPATH/native/arm64-v8a/libauralis.so"
+txt = txt.replace('SRC_SO="$MODPATH/native/arm64-v8a/libnekoaudio.so"\n[ "$LIBD" = "lib" ] && SRC_SO="$MODPATH/native/armeabi-v7a/libnekoaudio.so"',
+'''SRC_SO="$MODPATH/native/arm64-v8a/libnekoaudio.so"
 case "$ARCH" in
-  arm64) SRC_SO="$MODPATH/native/arm64-v8a/libauralis.so" ;;
-  arm) SRC_SO="$MODPATH/native/armeabi-v7a/libauralis.so" ;;
-  x64) SRC_SO="$MODPATH/native/x86_64/libauralis.so" ;;
-  x86) SRC_SO="$MODPATH/native/x86_64/libauralis.so" ;;
+  arm64) SRC_SO="$MODPATH/native/arm64-v8a/libnekoaudio.so" ;;
+  arm) SRC_SO="$MODPATH/native/armeabi-v7a/libnekoaudio.so" ;;
+  x64) SRC_SO="$MODPATH/native/x86_64/libnekoaudio.so" ;;
+  x86) SRC_SO="$MODPATH/native/x86_64/libnekoaudio.so" ;;
 esac''')
 open(cust, "w").write(txt)
 

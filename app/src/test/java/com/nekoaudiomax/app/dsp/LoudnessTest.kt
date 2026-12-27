@@ -1,8 +1,8 @@
-package com.auralis.hifi.dsp
+package com.nekoaudiomax.app.dsp
 
-import com.auralis.hifi.verify.ItuBs1770
-import com.auralis.hifi.verify.QualityFeatures
-import com.auralis.hifi.verify.SpectrumMetrics
+import com.nekoaudiomax.app.verify.ItuBs1770
+import com.nekoaudiomax.app.verify.QualityFeatures
+import com.nekoaudiomax.app.verify.SpectrumMetrics
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.*

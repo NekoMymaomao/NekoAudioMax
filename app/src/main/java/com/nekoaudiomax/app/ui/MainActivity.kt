@@ -1,4 +1,4 @@
-package com.auralis.hifi.ui
+package com.nekoaudiomax.app.ui
 
 import android.app.Activity
 import android.content.ContentValues
@@ -10,16 +10,16 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
-import com.auralis.hifi.dsp.NativeMaster
-import com.auralis.hifi.dsp.TestSignalGenerator
-import com.auralis.hifi.dsp.WavIo
-import com.auralis.hifi.onnx.AudioboxRunner
-import com.auralis.hifi.onnx.HuggingFaceMirror
-import com.auralis.hifi.onnx.TinyModelRunner
-import com.auralis.hifi.verify.CertificationReport
-import com.auralis.hifi.verify.CertificationVerifier
-import com.auralis.hifi.verify.ItuBs1770
-import com.auralis.hifi.verify.QualityFeatures
+import com.nekoaudiomax.app.dsp.NativeMaster
+import com.nekoaudiomax.app.dsp.TestSignalGenerator
+import com.nekoaudiomax.app.dsp.WavIo
+import com.nekoaudiomax.app.onnx.AudioboxRunner
+import com.nekoaudiomax.app.onnx.HuggingFaceMirror
+import com.nekoaudiomax.app.onnx.TinyModelRunner
+import com.nekoaudiomax.app.verify.CertificationReport
+import com.nekoaudiomax.app.verify.CertificationVerifier
+import com.nekoaudiomax.app.verify.ItuBs1770
+import com.nekoaudiomax.app.verify.QualityFeatures
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -35,7 +35,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var targetSeek: SeekBar
     private lateinit var ceilingSeek: SeekBar
     private lateinit var statusText: TextView
-    private val prefs by lazy { getSharedPreferences("auralis_settings", Context.MODE_PRIVATE) }
+    private val prefs by lazy { getSharedPreferences("nekoaudio_settings", Context.MODE_PRIVATE) }
 
     private var lastReportText = ""
     private val PICK_WAV = 1001
@@ -64,7 +64,7 @@ class MainActivity : AppCompatActivity() {
             root.addView(this)
         }
 
-        root.addView(tv("Auralis HiFi Master", 22f, true))
+        root.addView(tv("NekoAudioMax", 22f, true))
         statusText = tv(getStatusSummary(), 13f)
         root.addView(statusText)
 
@@ -140,25 +140,25 @@ class MainActivity : AppCompatActivity() {
         val tl = f[3]; val ceil = f[4]
         thread {
             val cmd = """
-                mkdir -p /data/adb/auralis
-                [ -f /data/adb/auralis/config.conf ] || touch /data/adb/auralis/config.conf
+                mkdir -p /data/adb/nekoaudio
+                [ -f /data/adb/nekoaudio/config.conf ] || touch /data/adb/nekoaudio/config.conf
                 for kv in enabled=1 preset=$preset width=$w exciter=$exc bass=0 treble=0 target_lufs=$tl ceiling=$ceil; do
                   k=${'$'}{kv%%=*}; v=${'$'}{kv#*=}
-                  if grep -q "^${'$'}k=" /data/adb/auralis/config.conf; then
-                    sed -i "s|^${'$'}k=.*|${'$'}k=${'$'}v|" /data/adb/auralis/config.conf
+                  if grep -q "^${'$'}k=" /data/adb/nekoaudio/config.conf; then
+                    sed -i "s|^${'$'}k=.*|${'$'}k=${'$'}v|" /data/adb/nekoaudio/config.conf
                   else
-                    echo "${'$'}k=${'$'}v" >> /data/adb/auralis/config.conf
+                    echo "${'$'}k=${'$'}v" >> /data/adb/nekoaudio/config.conf
                   fi
                 done
-                chmod 666 /data/adb/auralis/config.conf
+                chmod 666 /data/adb/nekoaudio/config.conf
                 for kv in enabled preset width exciter bass treble target_lufs ceiling; do
-                  v=$(grep "^${'$'}kv=" /data/adb/auralis/config.conf | tail -n1 | cut -d= -f2)
-                  resetprop -n -p "persist.auralis.${'$'}kv" "${'$'}v" 2>/dev/null || setprop "persist.auralis.${'$'}kv" "${'$'}v"
+                  v=$(grep "^${'$'}kv=" /data/adb/nekoaudio/config.conf | tail -n1 | cut -d= -f2)
+                  resetprop -n -p "persist.nekoaudio.${'$'}kv" "${'$'}v" 2>/dev/null || setprop "persist.nekoaudio.${'$'}kv" "${'$'}v"
                 done
             """.trimIndent()
             val p = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
             val rc = p.waitFor()
-            runOnUiThread { appendLog(if (rc == 0) "✅ 已通过 root 同步到 KSU 模块属性 (persist.auralis.*)，全局实时生效。\n" else "⚠️ 未获取 root (su 返回 $rc)。你仍可在本 App 内做离线母带和验证。\n") }
+            runOnUiThread { appendLog(if (rc == 0) "✅ 已通过 root 同步到 KSU 模块属性 (persist.nekoaudio.*)，全局实时生效。\n" else "⚠️ 未获取 root (su 返回 $rc)。你仍可在本 App 内做离线母带和验证。\n") }
         }
     }
 
@@ -241,7 +241,7 @@ class MainActivity : AppCompatActivity() {
                 val f = currentParams()
                 val outDir = File(getExternalFilesDir(null), "mastered"); outDir.mkdirs()
                 val ts = SimpleDateFormat("MMdd_HHmmss", Locale.US).format(Date())
-                val outFile = File(outDir, "Auralis_${h.sampleRate}Hz_$ts.wav")
+                val outFile = File(outDir, "NekoAudioMax_${h.sampleRate}Hz_$ts.wav")
                 val info = WavIo.masterWavStream(src, outFile, f[0].toInt(), f[1].toInt(), f[2].toInt(), f[3], f[4], 96000, false, 0)
 
                 // Read back a bounded 20s sample to compute BS.1770 & spectrum metrics without OOM
@@ -264,7 +264,7 @@ $info
 抽样响度: %.2f LUFS | 真峰值: %.2f dBTP | LRA: %.1f LU
 （20kHz 以上谐波延展已写入 96kHz 高解析容器，可直接播放试听）
 """.format(outFile.length() / 1048576.0, lufs.integratedLufs, lufs.truePeakDbtp, lufs.loudnessRangeLu))
-                    statusText.text = "离线母带已导出到 Android/data/com.auralis.hifi/files/mastered/"
+                    statusText.text = "离线母带已导出到 Android/data/com.nekoaudiomax.app/files/mastered/"
                 }
             } catch (t: Throwable) {
                 runOnUiThread { appendLog("离线母带失败: ${t.message}\n") }

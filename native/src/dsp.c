@@ -45,7 +45,7 @@ static inline void biquad_run(Biquad* b, double* l, double* r) {
     *l = yl; *r = yr;
 }
 
-static void setup_kweight(AuralisDsp* d, double sr) {
+static void setup_kweight(NekoAudioMaxDsp* d, double sr) {
     double f0 = 1681.974450955533, Q = 0.7071752369554196, K = tan(M_PI * f0 / sr);
     double Vh = 3.999843853973347, Vb = 1.5848931924611136, a0 = 1.0 + K / Q + K * K;
     Biquad k1 = {(Vh + Vb * K / Q + K * K) / a0, 2.0 * (K * K - Vh) / a0, (Vh - Vb * K / Q + K * K) / a0,
@@ -56,7 +56,7 @@ static void setup_kweight(AuralisDsp* d, double sr) {
     d->k1 = k1; d->k2 = k2;
 }
 
-void auralis_set_params(AuralisDsp* d, int preset, int width_pct, int exciter_pct,
+void nekoaudio_set_params(NekoAudioMaxDsp* d, int preset, int width_pct, int exciter_pct,
                         float bass_db, float treble_db, float target_lufs, float ceiling_dbtp) {
     d->preset = preset;
     d->width = width_pct / 100.0f;
@@ -69,17 +69,17 @@ void auralis_set_params(AuralisDsp* d, int preset, int width_pct, int exciter_pc
     #define PK(f, q, g) do { if (n < 12) biquad_peaking(&d->eq[n++], (f), (q), (g), sr); } while(0)
     #define SH(hi, f, q, g) do { if (n < 12) biquad_shelf(&d->eq[n++], (hi), (f), (q), (g), sr); } while(0)
 
-    if (preset == AURALIS_PRESET_HIFI) {
+    if (preset == NEKO_AUDIO_PRESET_HIFI) {
         SH(0, 45, 0.707, 2.0 + bass_db);
         PK(250, 1.1, -0.8); PK(3100, 1.2, -0.6);
         SH(1, 10500, 0.707, 3.5 + treble_db); /* open 192k rolled-off treble */
-    } else if (preset == AURALIS_PRESET_DOLBY_COPROC) {
+    } else if (preset == NEKO_AUDIO_PRESET_DOLBY_COPROC) {
         /* Xiaomi Pad 5 quad-speaker official Dolby Atmos co-processing preset */
         SH(0, 80, 0.707, -0.8 + bass_db * 0.4f); /* headroom to Dolby subwoofer processing */
         PK(420, 1.2, -1.4);                     /* clear speaker mud */
         PK(2800, 1.3, 1.4);                     /* presence before Dolby DAX */
         SH(1, 10000, 0.707, 2.0 + treble_db * 0.5f);
-    } else if (preset == AURALIS_PRESET_HARMAN) {
+    } else if (preset == NEKO_AUDIO_PRESET_HARMAN) {
         SH(0, 60, 0.707, 4.5 + bass_db);
         PK(1600, 1.5, -1.0); PK(2800, 1.4, 2.8); PK(5600, 2.0, -2.8); PK(11000, 2.0, 3.2 + treble_db);
     } else {
@@ -90,29 +90,29 @@ void auralis_set_params(AuralisDsp* d, int preset, int width_pct, int exciter_pc
     #undef SH
 
     /* Exciter source band: extract 4kHz - 11kHz; saturating with tanh creates harmonics at 2x (8-22kHz+) */
-    biquad_hp(&d->exc_band1, preset == AURALIS_PRESET_DOLBY_COPROC ? 5200.0 : 6200.0, 0.9, sr);
+    biquad_hp(&d->exc_band1, preset == NEKO_AUDIO_PRESET_DOLBY_COPROC ? 5200.0 : 6200.0, 0.9, sr);
     biquad_hp(&d->exc_band2, 9000.0, 0.707, sr);
 }
 
-void auralis_init(AuralisDsp* d, uint32_t sample_rate, int channels) {
+void nekoaudio_init(NekoAudioMaxDsp* d, uint32_t sample_rate, int channels) {
     memset(d, 0, sizeof(*d));
     d->sample_rate = sample_rate ? sample_rate : 48000;
     d->channels = channels > 0 ? channels : 2;
     d->enabled = 1; d->gain_smooth = 1.0; d->limiter_env = 1.0;
     setup_kweight(d, d->sample_rate);
-    auralis_set_params(d, AURALIS_PRESET_HIFI, 112, 55, 0.0f, 0.0f, -14.0f, -1.0f);
+    nekoaudio_set_params(d, NEKO_AUDIO_PRESET_HIFI, 112, 55, 0.0f, 0.0f, -14.0f, -1.0f);
 }
 
-void auralis_reset(AuralisDsp* d) {
+void nekoaudio_reset(NekoAudioMaxDsp* d) {
     setup_kweight(d, d->sample_rate);
-    auralis_set_params(d, d->preset, (int)(d->width * 100), (int)(d->exciter_amount * 100),
+    nekoaudio_set_params(d, d->preset, (int)(d->width * 100), (int)(d->exciter_amount * 100),
                        d->bass_db, d->treble_db, d->target_lufs, 20.0f * log10f(d->ceiling_lin));
     d->subblock_pos = d->subblock_filled = 0; d->subblock_frames = 0;
     d->subblock_sum_l = d->subblock_sum_r = 0; d->integrated_gated_sum = d->integrated_gated_n = 0;
     d->gain_smooth = 1.0; d->limiter_env = 1.0; d->max_gain_reduction_db = 0; d->peak_max = 0;
 }
 
-void auralis_process_float(AuralisDsp* d, float* io, size_t frames, int channels, int bypass) {
+void nekoaudio_process_float(NekoAudioMaxDsp* d, float* io, size_t frames, int channels, int bypass) {
     if (channels < 1) channels = 1;
     if (channels > 2) channels = 2;
     int is_bypass = bypass || !d->enabled || d->bypass;
@@ -165,7 +165,7 @@ void auralis_process_float(AuralisDsp* d, float* io, size_t frames, int channels
         }
 
         /* Stereo widening (keep low end coherent) */
-        if (channels == 2 && d->preset != AURALIS_PRESET_DOLBY_COPROC) {
+        if (channels == 2 && d->preset != NEKO_AUDIO_PRESET_DOLBY_COPROC) {
             double mid = (xl + xr) * 0.5, side = (xl - xr) * 0.5 * d->width;
             xl = mid + side; xr = mid - side;
         }
@@ -197,7 +197,7 @@ void auralis_process_float(AuralisDsp* d, float* io, size_t frames, int channels
     }
 }
 
-void auralis_get_stats(const AuralisDsp* d, double* lufs_m, double* lufs_s, double* lufs_i,
+void nekoaudio_get_stats(const NekoAudioMaxDsp* d, double* lufs_m, double* lufs_s, double* lufs_i,
                        double* gr_db, double* peak_db, double* hf_ratio_db, double* clipped_pct) {
     double ms = 0; int n = d->subblock_filled > 0 ? d->subblock_filled : 1;
     for (int k = 0; k < d->subblock_filled; k++) ms += d->subblock_ms[k];

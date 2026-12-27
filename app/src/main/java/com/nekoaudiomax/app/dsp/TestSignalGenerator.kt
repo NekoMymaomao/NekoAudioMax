@@ -1,4 +1,4 @@
-package com.auralis.hifi.dsp
+package com.nekoaudiomax.app.dsp
 
 import java.io.File
 import kotlin.math.*

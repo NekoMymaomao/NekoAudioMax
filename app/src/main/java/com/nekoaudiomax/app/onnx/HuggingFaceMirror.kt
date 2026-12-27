@@ -1,4 +1,4 @@
-package com.auralis.hifi.onnx
+package com.nekoaudiomax.app.onnx
 
 import java.io.File
 import java.io.FileOutputStream
@@ -41,7 +41,7 @@ object HuggingFaceMirror {
             connectTimeout = 20000
             readTimeout = 45000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "AuralisHiFi/1.0")
+            setRequestProperty("User-Agent", "NekoAudioMaxHiFi/1.0")
         }
         try {
             val code = conn.responseCode

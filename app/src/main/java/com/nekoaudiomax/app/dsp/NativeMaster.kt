@@ -1,7 +1,7 @@
-package com.auralis.hifi.dsp
+package com.nekoaudiomax.app.dsp
 
 object NativeMaster {
-    init { System.loadLibrary("auralis_jni") }
+    init { System.loadLibrary("nekoaudio_jni") }
 
     const val PRESET_HIFI = 0
     const val PRESET_DOLBY_COPROC = 1

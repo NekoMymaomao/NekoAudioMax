@@ -13,5 +13,5 @@ dependencyResolutionManagement {
         maven { url = uri("https://api.xposed.info/") }
     }
 }
-rootProject.name = "AuralisHiFi"
+rootProject.name = "NekoAudioMaxHiFi"
 include(":app")

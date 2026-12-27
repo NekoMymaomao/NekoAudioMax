@@ -1,4 +1,4 @@
-package com.auralis.hifi.onnx
+package com.nekoaudiomax.app.onnx
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
@@ -16,7 +16,7 @@ class TinyModelRunner(context: Context) : AutoCloseable {
             setIntraOpNumThreads(1) // low CPU & RAM footprint
             setInterOpNumThreads(1)
         }
-        val bytes = context.assets.open("auralis_quality.onnx").use { it.readBytes() }
+        val bytes = context.assets.open("nekoaudio_quality.onnx").use { it.readBytes() }
         session = env.createSession(bytes, opts)
         opts.close()
     }

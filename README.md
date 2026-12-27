@@ -1,9 +1,9 @@
-# Auralis HiFi Master
+# NekoAudioMax
 
 面向 **小米（MIUI / HyperOS）与欧加（OPPO / 一加 / realme ColorOS / OxygenOS）** 的实时母带强化与认证级音质验证方案，支持 **KernelSU / Magisk 模块** 与 **LSPosed 模块 + 独立验证 App**。
 
 ## 核心能力
-- **原生音效引擎 `libauralis.so`**：挂载 AudioFlinger `<postprocess>` 全局后处理链，零常驻后台进程、极低内存占用；64-bit 双精度 EQ（RBJ）、带限非线性谐波激励（实测 16.5kHz+ 谐波能量 +7.57 dB 提升）、ITU-R BS.1770 响度闭环、前瞻真峰值限制器（dBTP）。
+- **原生音效引擎 `libnekoaudio.so`**：挂载 AudioFlinger `<postprocess>` 全局后处理链，零常驻后台进程、极低内存占用；64-bit 双精度 EQ（RBJ）、带限非线性谐波激励（实测 16.5kHz+ 谐波能量 +7.57 dB 提升）、ITU-R BS.1770 响度闭环、前瞻真峰值限制器（dBTP）。
 - **小米平板 5（nabu，四扬声器 + 官方杜比全景声）专项预设**：`Dolby 协同前级 (PRESET_DOLBY_COPROC)` 在官方杜比全景声渲染器**上游**做去闷 EQ、带宽激励与温和响度预控，不破坏原厂杜比全景声声场与功放保护参数。
 - **LSPosed 双厂商 Hook**：
   - 小米：解锁 MiSound 哈曼卡顿 (`harmankardon`)、声音视效 (`audiovisual`)、Hi-Res 属性及 `SystemProperties` 检查。
@@ -16,7 +16,7 @@
 
 ## 构建产物
 由 GitHub Actions (`.github/workflows/build.yml`) 自动构建并上传至 Release / Artifacts：
-1. `Auralis-KSU-Magisk.zip`：刷入 KernelSU / Magisk 后重启生效。
+1. `NekoAudioMax-KSU-Magisk.zip`：刷入 KernelSU / Magisk 后重启生效。
 2. `app-release.apk`：安装后在 LSPosed 中启用（作用域勾选 `android`、`com.android.settings`、小米 `MiSound` 或欧加音效组件），并打开 App 调整参数与做测试。
 
 ## 诚实边界说明
