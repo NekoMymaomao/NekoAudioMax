@@ -42,7 +42,11 @@ class AudioboxRunner(private val modelFile: File) : AutoCloseable {
     private val session: OrtSession
 
     init {
-        val opts = OrtSession.SessionOptions().apply { setIntraOpNumThreads(2); setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT) }
+        val opts = OrtSession.SessionOptions().apply {
+            setIntraOpNumThreads(2)
+            setInterOpNumThreads(1)
+            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        }
         session = env.createSession(modelFile.absolutePath, opts)
         opts.close()
     }

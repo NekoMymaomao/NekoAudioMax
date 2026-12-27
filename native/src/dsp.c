@@ -86,6 +86,13 @@ void nekoaudio_set_params(NekoAudioMaxDsp* d, int preset, int width_pct, int exc
         SH(0, 60, 0.707, bass_db); SH(1, 12000, 0.707, treble_db);
     }
     d->eq_count = n;
+    for (int c = 2; c < 8; c++) {
+        for (int k = 0; k < n; k++) {
+            d->eq_ch[c][k] = d->eq[k];
+            d->eq_ch[c][k].z1_l = d->eq_ch[c][k].z2_l = 0;
+            d->eq_ch[c][k].z1_r = d->eq_ch[c][k].z2_r = 0;
+        }
+    }
     #undef PK
     #undef SH
 
@@ -114,19 +121,21 @@ void nekoaudio_reset(NekoAudioMaxDsp* d) {
 
 void nekoaudio_process_float(NekoAudioMaxDsp* d, float* io, size_t frames, int channels, int bypass) {
     if (channels < 1) channels = 1;
-    if (channels > 2) channels = 2;
+    if (channels > 8) channels = 8;
     int is_bypass = bypass || !d->enabled || d->bypass;
     double sub_block_size = d->sample_rate * 0.04;
+    int front = channels >= 2 ? 2 : 1;
 
     for (size_t i = 0; i < frames; i++) {
         float* p = io + i * channels;
-        double inl = p[0], inr = (channels == 2) ? p[1] : inl;
+        double inl = p[0], inr = (channels >= 2) ? p[1] : inl;
 
         double kl = inl, kr = inr;
         biquad_run(&d->k1, &kl, &kr); biquad_run(&d->k2, &kl, &kr);
         d->subblock_sum_l += kl * kl; d->subblock_sum_r += kr * kr;
         d->subblock_frames++;
         if (fabs(inl) > d->peak_max) d->peak_max = fabs(inl);
+        if (channels >= 2 && fabs(inr) > d->peak_max) d->peak_max = fabs(inr);
         if (d->subblock_frames >= (size_t)sub_block_size) {
             double e = (d->subblock_sum_l + d->subblock_sum_r) / ((double)d->subblock_frames);
             d->subblock_ms[d->subblock_pos] = e;
@@ -143,34 +152,23 @@ void nekoaudio_process_float(NekoAudioMaxDsp* d, float* io, size_t frames, int c
         double xl = inl, xr = inr;
         for (int k = 0; k < d->eq_count; k++) biquad_run(&d->eq[k], &xl, &xr);
 
-        /* Band-limited harmonic exciter: real octave/up-harmonic synthesis */
         if (d->exciter_amount > 0.01f) {
             double bl = xl, br = xr;
             biquad_run(&d->exc_band1, &bl, &br);
-            double hl = bl, hr = br;
-            biquad_run(&d->exc_band2, &hl, &hr); /* also try second branch for wider source */
-            /* Nonlinear soft-clip generates exact odd harmonics: tanh(a*x) of 4-8kHz produces 12k, 20k, 28kHz harmonics */
-            double drive = 10.0;
-            /* Multi-band tanh saturator produces harmonics above 3x fundamental (e.g. 6kHz -> 18kHz+):
-             * run a hard-ish soft clipper at drive=18 and remove fundamental/low-order residue via exc_band2 highpass (9kHz+ pass) */
-            double satL = tanh(drive * bl) / tanh(drive);
-            double satR = tanh(drive * br) / tanh(drive);
-            /* remove linear fundamental to avoid re-amplifying 6kHz midband */
+            double satL = tanh(10.0 * bl) / tanh(10.0);
+            double satR = tanh(10.0 * br) / tanh(10.0);
             double exl = (satL - 0.55 * bl) * 1.6;
             double exr = (satR - 0.55 * br) * 1.6;
-            /* Subtract linear lowpass component to keep only high harmonics, then mix back */
             double hp_gain = d->exciter_amount * 1.8;
             xl += exl * hp_gain;
             xr += exr * hp_gain;
         }
 
-        /* Stereo widening (keep low end coherent) */
-        if (channels == 2 && d->preset != NEKO_AUDIO_PRESET_DOLBY_COPROC) {
+        if (channels >= 2 && d->preset != NEKO_AUDIO_PRESET_DOLBY_COPROC) {
             double mid = (xl + xr) * 0.5, side = (xl - xr) * 0.5 * d->width;
             xl = mid + side; xr = mid - side;
         }
 
-        /* Loudness makeup toward target */
         double ms_cur = 0;
         for (int k = 0; k < d->subblock_filled; k++) ms_cur += d->subblock_ms[k];
         if (d->subblock_filled > 0) ms_cur /= d->subblock_filled;
@@ -180,7 +178,6 @@ void nekoaudio_process_float(NekoAudioMaxDsp* d, float* io, size_t frames, int c
         d->gain_smooth += (desired_gain - d->gain_smooth) * (1.0 / (d->sample_rate * 0.4));
         xl *= d->gain_smooth; xr *= d->gain_smooth;
 
-        /* Soft-knee limiter + brickwall ceiling */
         double mag = fabs(xl) > fabs(xr) ? fabs(xl) : fabs(xr);
         double target_g = mag > d->ceiling_lin ? d->ceiling_lin / (mag + 1e-12) : 1.0;
         if (target_g < 0.05) target_g = 0.05;
@@ -192,11 +189,21 @@ void nekoaudio_process_float(NekoAudioMaxDsp* d, float* io, size_t frames, int c
         if (xr > d->ceiling_lin) xr = d->ceiling_lin;
         if (xr < -d->ceiling_lin) xr = -d->ceiling_lin;
 
-        p[0] = (float)xl; if (channels == 2) p[1] = (float)xr;
+        p[0] = (float)xl;
+        if (front == 2) p[1] = (float)xr;
+        /* Process rear/height channels (3..N) through the same EQ and master gain, preserving their spatial content. */
+        for (int c = 2; c < channels; c++) {
+            double y = p[c];
+            double yl = y, yr = y;
+            for (int k = 0; k < d->eq_count; k++) biquad_run(&d->eq_ch[c][k], &yl, &yr);
+            y = yl * d->gain_smooth * d->limiter_env;
+            if (y > d->ceiling_lin) y = d->ceiling_lin;
+            if (y < -d->ceiling_lin) y = -d->ceiling_lin;
+            p[c] = (float)y;
+        }
         d->total_samples += 1.0;
     }
 }
-
 void nekoaudio_get_stats(const NekoAudioMaxDsp* d, double* lufs_m, double* lufs_s, double* lufs_i,
                        double* gr_db, double* peak_db, double* hf_ratio_db, double* clipped_pct) {
     double ms = 0; int n = d->subblock_filled > 0 ? d->subblock_filled : 1;

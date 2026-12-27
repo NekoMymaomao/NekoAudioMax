@@ -10,6 +10,7 @@ typedef struct { double b0, b1, b2, a1, a2, z1_l, z2_l, z1_r, z2_r; } Biquad;
 
 typedef struct {
     Biquad eq[12];
+    Biquad eq_ch[8][12]; /* per-channel EQ state for 3rd/4th speakers */
     int eq_count;
     Biquad exc_band1, exc_band2; /* L/R bandpass for exciter source (2.5kHz - 7kHz) */
     Biquad k1, k2;

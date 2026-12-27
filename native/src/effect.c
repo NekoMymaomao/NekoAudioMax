@@ -100,8 +100,10 @@ static int32_t a_process(effect_handle_t self, audio_buffer_t* in, audio_buffer_
         if (!nb) return -ENOMEM;
         c->fbuf = nb; c->fbuf_cap = n;
     }
-    if (c->in_format == AUDIO_FORMAT_PCM_32_BIT) {
+    if (c->in_format == AUDIO_FORMAT_PCM_32_BIT || c->in_format == AUDIO_FORMAT_PCM_24_BIT_PACKED) {
         for (size_t i = 0; i < n; i++) c->fbuf[i] = in->s32[i] / 2147483648.0f;
+    } else if (c->in_format == AUDIO_FORMAT_PCM_8_BIT) {
+        for (size_t i = 0; i < n; i++) c->fbuf[i] = ((int)in->raw[i] - 128) / 128.0f;
     } else {
         for (size_t i = 0; i < n; i++) c->fbuf[i] = in->s16[i] / 32768.0f;
     }
@@ -138,6 +140,7 @@ static void read_cfg(NekoAudioMaxCtx* c, const buffer_config_t* in, const buffer
     uint32_t mask = in->channels;
     c->channels = mask ? __builtin_popcount(mask) : 2;
     if (c->channels < 1) c->channels = 2;
+    if (c->channels > 8) c->channels = 8;
     c->in_format = in->format ? in->format : AUDIO_FORMAT_PCM_16_BIT;
     c->out_format = out->format ? out->format : c->in_format;
     c->in_access = in->accessMode;
@@ -170,7 +173,7 @@ static int32_t a_command(effect_handle_t self, uint32_t cmd, uint32_t cmdSize,
                 memset(ec, 0, sizeof(*ec));
                 ec->inputCfg.samplingRate = ec->outputCfg.samplingRate = c->sample_rate;
                 ec->inputCfg.format = ec->outputCfg.format = c->out_format;
-                ec->inputCfg.channels = ec->outputCfg.channels = (c->channels == 2) ? AUDIO_CHANNEL_OUT_STEREO : 0x4;
+                ec->inputCfg.channels = ec->outputCfg.channels = (c->channels == 2) ? AUDIO_CHANNEL_OUT_STEREO : (c->channels == 1 ? AUDIO_CHANNEL_OUT_MONO : AUDIO_CHANNEL_OUT_QUAD);
                 ec->inputCfg.mask = ec->outputCfg.mask = EFFECT_CONFIG_ALL;
             }
             return 0;

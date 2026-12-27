@@ -12,6 +12,9 @@ android {
         targetSdk = 34
         versionCode = 100
         versionName = "1.0.0"
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
         externalNativeBuild {
             cmake { cppFlags += listOf("-O2", "-std=c++17") }
         }

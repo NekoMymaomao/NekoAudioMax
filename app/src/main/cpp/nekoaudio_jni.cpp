@@ -31,7 +31,7 @@ Java_com_nekoaudiomax_app_dsp_NativeMaster_nativeProcess(JNIEnv* env, jclass, jl
     jfloat* out = env->GetFloatArrayElements(outArr, nullptr);
     std::memcpy(out, in, (size_t)n * sizeof(float));
     NekoAudioMaxDsp* d = reinterpret_cast<NekoAudioMaxDsp*>(handle);
-    int ch = channels < 1 ? 1 : (channels > 2 ? 2 : channels);
+    int ch = channels < 1 ? 1 : channels;
     if (d) nekoaudio_process_float(d, out, (size_t)(n / ch), ch, bypass == JNI_TRUE ? 1 : 0);
     env->ReleaseFloatArrayElements(input, in, JNI_ABORT);
     env->ReleaseFloatArrayElements(outArr, out, 0);
@@ -72,7 +72,7 @@ Java_com_nekoaudiomax_app_dsp_NativeMaster_nativeGpuProcess(JNIEnv* env, jclass,
     jfloat* in = env->GetFloatArrayElements(input, nullptr);
     jfloat* out = env->GetFloatArrayElements(outArr, nullptr);
     std::memcpy(out, in, (size_t)n * sizeof(float));
-    int ch = channels < 1 ? 1 : (channels > 2 ? 2 : channels);
+    int ch = channels < 1 ? 1 : channels;
     nekoaudio_gpu_process_chunk(backend, out, n / ch, ch, sampleRate, exciter, airDb, nullptr);
     env->ReleaseFloatArrayElements(input, in, JNI_ABORT);
     env->ReleaseFloatArrayElements(outArr, out, 0);

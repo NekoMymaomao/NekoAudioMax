@@ -1,13 +1,10 @@
 package com.nekoaudiomax.app.ui
 
 import android.app.Activity
-import android.content.ContentValues
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.MediaStore
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import com.nekoaudiomax.app.dsp.NativeMaster
@@ -18,10 +15,8 @@ import com.nekoaudiomax.app.verify.SpectrumMetrics
 import com.nekoaudiomax.app.onnx.AudioboxRunner
 import com.nekoaudiomax.app.onnx.HuggingFaceMirror
 import com.nekoaudiomax.app.onnx.TinyModelRunner
-import com.nekoaudiomax.app.verify.CertificationReport
 import com.nekoaudiomax.app.verify.CertificationVerifier
 import com.nekoaudiomax.app.verify.ItuBs1770
-import com.nekoaudiomax.app.verify.QualityFeatures
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -41,6 +36,8 @@ class MainActivity : AppCompatActivity() {
 
     private var lastReportText = ""
     private val PICK_WAV = 1001
+    private var lastMasteredFile: File? = null
+    private var lastMasteredInput: File? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,7 +93,7 @@ class MainActivity : AppCompatActivity() {
         btn("2. 立即运行 192k 有损模拟对比测试 + 标准/小模型验证") { runSyntheticTest() }
         btn("3. 选择本地音乐 (WAV/FLAC/MP3) 离线强化 + 达标验证 (输出 96k)") { pickWav() }
         btn("4. 通过 hf-mirror 镜像下载 Audiobox 音质模型 (PQ 制作质量分, 约126MB)") { downloadAudiobox() }
-        btn("5. 用已下载的 Audiobox PQ 模型给测试信号打分 (可选大模型抽检)") { runAudioboxScore() }
+        btn("5. 用已下载的 Audiobox PQ 模型给最近母带/测试信号打分 (可选大模型抽检)") { runAudioboxScore() }
         btn("6. 真机音频链路诊断 (AudioFlinger / 属性 / GPU)") { runDiagnostics() }
 
         root.addView(tv("运行日志 / 验证报告:", 15f, true))
@@ -132,8 +129,8 @@ class MainActivity : AppCompatActivity() {
             .putInt("preset", f[0].toInt())
             .putInt("exciter", f[1].toInt())
             .putInt("width", f[2].toInt())
-            .putFloat("target_lufs", -f[3])
-            .putFloat("ceiling_db", -f[4])
+            .putFloat("target_lufs", f[3])
+            .putFloat("ceiling_db", f[4])
             .apply()
     }
 
@@ -238,13 +235,18 @@ class MainActivity : AppCompatActivity() {
         statusText.text = "正在离线母带处理中（流式低内存模式）…"
         thread {
             try {
+                lastMasteredInput?.takeIf { it.exists() }?.delete()
+                cacheDir.listFiles()?.filter { it.name.startsWith("decoded_") && it.name.endsWith(".wav") }?.forEach { it.delete() }
                 val picked = File(cacheDir, "input_pick.bin")
+                lastMasteredFile = null
+                lastMasteredInput = null
                 contentResolver.openInputStream(uri)!!.use { ins -> FileOutputStream(picked).use { ins.copyTo(it) } }
                 val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                     if (c.moveToFirst()) c.getString(0) else null
                 } ?: "input.wav"
                 val ext = name.substringAfterLast('.', "").lowercase()
-                val src = File(cacheDir, "input_pick.$ext")
+                val safeExt = if (ext.matches(Regex("[a-z0-9]{1,5}"))) ext else "bin"
+                val src = File(cacheDir, "input_pick.$safeExt")
                 if (src.exists()) src.delete()
                 picked.renameTo(src)
                 val f = currentParams()
@@ -253,7 +255,7 @@ class MainActivity : AppCompatActivity() {
                 val outFile = File(outDir, "NekoAudioMax_${ts}.wav")
 
                 var decodedInfo = ""
-                val inputForMaster: File = when (ext) {
+                val inputForMaster: File = when (safeExt) {
                     "wav" -> src
                     "flac", "mp3" -> {
                         val tmp = File(cacheDir, "decoded_$ts.wav")
@@ -285,7 +287,9 @@ class MainActivity : AppCompatActivity() {
                 for (i in 0 until nF) sample[i] = bb.float
                 val lufs = ItuBs1770.measure(sample, outHeader.sampleRate, outHeader.channels)
                 val spec = SpectrumMetrics.analyze(sample, outHeader.sampleRate, outHeader.channels)
-                src.delete(); if (inputForMaster != src) inputForMaster.delete()
+                lastMasteredFile = outFile
+                lastMasteredInput = inputForMaster
+                src.delete()
 
                 runOnUiThread {
                     appendLog("""🎵 离线母带完成: ${outFile.absolutePath}
@@ -326,18 +330,40 @@ $info
                 val f = HuggingFaceMirror.localFile(this, m)
                 if (!f.exists()) { runOnUiThread { appendLog("请先用按钮 4 下载 Audiobox 模型。\n") }; return@thread }
                 runOnUiThread { statusText.text = "Audiobox 模型加载中（单实例按需，完成即释放 RAM）…" }
-                val raw = TestSignalGenerator.generate192kStyle(16000, 10.0)
-                val enh = NativeMaster.Session(16000, 2).use { it.process(raw) }
-                // downmix mono
-                fun mono(x: FloatArray) = FloatArray(x.size / 2) { (x[2 * it] + x[2 * it + 1]) * 0.5f }
+                // Score the most recent real mastered file if available; otherwise fall back to a synthetic 192k-style signal.
+                val mastered = lastMasteredFile?.takeIf { it.exists() }
+                val sBefore: FloatArray
+                val sAfter: FloatArray
+                val sourceLabel: String
                 val runner = AudioboxRunner(f)
-                val sBefore = runner.score(mono(raw))
-                val sAfter = runner.score(mono(enh))
-                runner.close()
+                try {
+                    if (mastered != null) {
+                        sourceLabel = mastered.name
+                        val h = WavIo.readHeader(mastered)
+                        val frames = minOf(h.sampleRate * 10, (h.dataBytes / (h.channels * 4)).toInt())
+                        val after = readFloatWav(mastered, frames, h.channels)
+                        val input = lastMasteredInput?.takeIf { it.exists() }
+                        val before = if (input != null) {
+                            val ih = WavIo.readHeader(input)
+                            val frames10 = minOf(ih.sampleRate * 10, (ih.dataBytes / (ih.channels * (ih.bitsPerSample / 8))).toInt())
+                            resampleTo16kMono(readInputAudio(input, ih, frames10), ih.sampleRate, ih.channels)
+                        } else resampleTo16kMono(after, h.sampleRate, h.channels)
+                        sBefore = runner.score(before)
+                        sAfter = runner.score(resampleTo16kMono(after, h.sampleRate, h.channels))
+                    } else {
+                        sourceLabel = "合成 192k 模拟信号"
+                        val raw = TestSignalGenerator.generate192kStyle(16000, 10.0)
+                        val enh = NativeMaster.Session(16000, 2).use { it.process(raw) }
+                        sBefore = runner.score(resampleTo16kMono(raw, 16000, 2))
+                        sAfter = runner.score(resampleTo16kMono(enh, 16000, 2))
+                    }
+                } finally {
+                    runner.close()
+                }
                 val sbText = sBefore.joinToString(" ") { String.format(Locale.US, "%.2f", it) }
                 val saText = sAfter.joinToString(" ") { String.format(Locale.US, "%.2f", it) }
                 runOnUiThread {
-                    appendLog("🧠 Meta Audiobox Aesthetics (CE/CU/PC/PQ, 1-10):\n强化前: $sbText\n强化后: $saText\n模型内存已释放。")
+                    appendLog("🧠 Meta Audiobox Aesthetics (CE/CU/PC/PQ, 1-10)\n样本: $sourceLabel\n强化前: $sbText\n强化后: $saText\n模型内存已释放。")
                 }
             } catch (t: Throwable) {
                 runOnUiThread { appendLog("Audiobox 推理失败: ${t.message}\n") }
@@ -369,6 +395,58 @@ $info
                 statusText.text = "诊断完成，可复制日志到反馈中"
             }
         }
+    }
+
+    private fun readFloatWav(file: File, maxFrames: Int, channels: Int): FloatArray {
+        val h = WavIo.readHeader(file)
+        val frames = minOf(maxFrames, (h.dataBytes / (h.channels * 4)).toInt())
+        val out = FloatArray(frames * channels)
+        java.io.RandomAccessFile(file, "r").use { raf ->
+            raf.seek(h.dataOffset)
+            val bytes = ByteArray(frames * channels * 4)
+            raf.readFully(bytes)
+            val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            for (i in out.indices) out[i] = bb.float
+        }
+        return out
+    }
+
+    private fun readInputAudio(file: File, h: WavIo.Header, maxFrames: Int): FloatArray {
+        val ch = h.channels.coerceIn(1, 2)
+        val frames = minOf(maxFrames, (h.dataBytes / (ch * (h.bitsPerSample / 8).coerceAtLeast(2))).toInt())
+        val bytesPer = (h.bitsPerSample / 8).coerceAtLeast(2)
+        val bytes = ByteArray(frames * ch * bytesPer)
+        java.io.RandomAccessFile(file, "r").use { raf -> raf.seek(h.dataOffset); raf.readFully(bytes) }
+        val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val out = FloatArray(frames * ch)
+        for (i in out.indices) out[i] = when {
+            h.formatTag == 3 && h.bitsPerSample == 32 -> bb.float
+            h.bitsPerSample == 16 -> bb.short / 32768f
+            h.bitsPerSample == 32 -> bb.int / 2147483648f
+            h.bitsPerSample == 24 -> {
+                val b0 = bb.get().toInt() and 255; val b1 = bb.get().toInt() and 255; val b2 = bb.get().toInt()
+                (((b2 shl 16) or (b1 shl 8) or b0) shl 8) / 2147483648f
+            }
+            else -> 0f
+        }
+        return out
+    }
+
+    private fun resampleTo16kMono(input: FloatArray, sampleRate: Int, channels: Int): FloatArray {
+        val ch = channels.coerceIn(1, 2)
+        val frames = input.size / ch
+        val outFrames = (frames.toLong() * 16000 / sampleRate).toInt().coerceAtLeast(1)
+        val out = FloatArray(outFrames)
+        for (i in 0 until outFrames) {
+            val pos = i.toDouble() * sampleRate / 16000.0
+            val idx = pos.toInt().coerceIn(0, (frames - 1).coerceAtLeast(0))
+            val nxt = (idx + 1).coerceAtMost((frames - 1).coerceAtLeast(0))
+            val fr = (pos - idx).toFloat()
+            val s0 = if (ch == 2) (input[idx * 2] + input[idx * 2 + 1]) * 0.5f else input[idx]
+            val s1 = if (ch == 2) (input[nxt * 2] + input[nxt * 2 + 1]) * 0.5f else input[nxt]
+            out[i] = s0 + (s1 - s0) * fr
+        }
+        return out
     }
 
     private fun appendLog(s: String) {

@@ -110,9 +110,16 @@ object MediaDecoder {
             }
             flushStage()
             fos.fd.sync()
-            val dataBytes = framesWritten * outBytesPerFrame
-            fos.channel.position(0)
-            writeHeader(fos, dataBytes)
+        }
+        val dataBytes = framesWritten * outBytesPerFrame
+        java.io.RandomAccessFile(outFile, "rw").use { raf ->
+            val hdr = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+            hdr.put("RIFF".toByteArray()); hdr.putInt((36 + dataBytes).coerceAtMost(0xffffffffL).toInt())
+            hdr.put("WAVE".toByteArray()); hdr.put("fmt ".toByteArray()); hdr.putInt(16)
+            hdr.putShort(3); hdr.putShort(channels.toShort()); hdr.putInt(sampleRate)
+            hdr.putInt(sampleRate * channels * 4); hdr.putShort((channels * 4).toShort()); hdr.putShort(32)
+            hdr.put("data".toByteArray()); hdr.putInt(dataBytes.coerceAtMost(0xffffffffL).toInt())
+            raf.seek(0); raf.write(hdr.array())
         }
         codec.stop(); codec.release(); extractor.release()
         return "OK:mediacodec:$mime:sr=$sampleRate:ch=$channels:frames=$framesWritten"

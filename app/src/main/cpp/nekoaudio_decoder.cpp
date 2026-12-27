@@ -22,21 +22,16 @@ struct WavWriter {
     bool open(const char* path, uint32_t sr, uint16_t ch) {
         f = std::fopen(path, "wb");
         if (!f) return false;
-        sampleRate = sr;
-        channels = ch;
+        sampleRate = sr; channels = ch;
         unsigned char hdr[44] = {0};
         std::memcpy(hdr, "RIFF", 4);
         std::memcpy(hdr + 8, "WAVEfmt ", 8);
         uint32_t fmtSize = 16, tag = 3, byteRate = sr * ch * 4;
         uint16_t blockAlign = (uint16_t)(ch * 4), bits = 32;
-        std::memcpy(hdr + 16, &fmtSize, 4);
-        std::memcpy(hdr + 20, &tag, 4);
-        std::memcpy(hdr + 22, &ch, 2);
-        std::memcpy(hdr + 24, &sr, 4);
-        std::memcpy(hdr + 28, &byteRate, 4);
-        std::memcpy(hdr + 32, &blockAlign, 2);
-        std::memcpy(hdr + 34, &bits, 2);
-        std::memcpy(hdr + 36, "data", 4);
+        std::memcpy(hdr + 16, &fmtSize, 4); std::memcpy(hdr + 20, &tag, 4);
+        std::memcpy(hdr + 22, &ch, 2); std::memcpy(hdr + 24, &sr, 4);
+        std::memcpy(hdr + 28, &byteRate, 4); std::memcpy(hdr + 32, &blockAlign, 2);
+        std::memcpy(hdr + 34, &bits, 2); std::memcpy(hdr + 36, "data", 4);
         return std::fwrite(hdr, 1, 44, f) == 44;
     }
     bool write(const float* pcm, size_t count) {
@@ -48,8 +43,7 @@ struct WavWriter {
     void close() {
         if (!f) return;
         uint64_t dataBytes = frames * channels * 4ULL;
-        uint32_t riff = (uint32_t)(dataBytes + 36ULL);
-        uint32_t data = (uint32_t)dataBytes;
+        uint32_t riff = (uint32_t)(dataBytes + 36ULL), data = (uint32_t)dataBytes;
         std::fseek(f, 4, SEEK_SET); std::fwrite(&riff, 4, 1, f);
         std::fseek(f, 40, SEEK_SET); std::fwrite(&data, 4, 1, f);
         std::fclose(f); f = nullptr;
@@ -61,7 +55,7 @@ static std::string decodeFlac(const char* inPath, const char* outPath) {
     if (!dec) return "ERR:drflac_open_file";
     WavWriter w;
     if (!w.open(outPath, dec->sampleRate, (uint16_t)dec->channels)) { drflac_close(dec); return "ERR:open_output"; }
-    float buf[4096 * 2];
+    float buf[4096 * 8];
     drflac_uint64 total = 0;
     while (true) {
         drflac_uint64 n = drflac_read_pcm_frames_f32(dec, 4096, buf);
@@ -80,7 +74,7 @@ static std::string decodeMp3(const char* inPath, const char* outPath) {
     if (!drmp3_init_file(&dec, inPath, nullptr)) return "ERR:drmp3_init_file";
     WavWriter w;
     if (!w.open(outPath, dec.sampleRate, (uint16_t)dec.channels)) { drmp3_uninit(&dec); return "ERR:open_output"; }
-    float buf[4096 * 2];
+    float buf[4096 * 8];
     drmp3_uint64 total = 0;
     while (true) {
         drmp3_uint64 n = drmp3_read_pcm_frames_f32(&dec, 4096, buf);
@@ -99,7 +93,7 @@ static std::string decodeWav(const char* inPath, const char* outPath) {
     if (!drwav_init_file(&dec, inPath, nullptr)) return "ERR:drwav_init_file";
     WavWriter w;
     if (!w.open(outPath, dec.sampleRate, (uint16_t)dec.channels)) { drwav_uninit(&dec); return "ERR:open_output"; }
-    float buf[4096 * 2];
+    float buf[4096 * 8];
     drwav_uint64 total = 0;
     while (true) {
         drwav_uint64 n = drwav_read_pcm_frames_f32(&dec, 4096, buf);
