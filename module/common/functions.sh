@@ -3,7 +3,7 @@ DIR=/data/adb/nekoaudio
 CONF=$DIR/config.conf
 LOG=$DIR/nekoaudio.log
 
-keys="enabled preset width exciter bass treble target_lufs ceiling vendor_mode"
+keys="enabled preset width exciter bass treble target_lufs ceiling vendor_mode nabu_assets"
 
 defaults() {
 cat <<EOF2
@@ -16,6 +16,7 @@ treble=0.0
 target_lufs=-14.0
 ceiling=-1.0
 vendor_mode=auto
+nabu_assets=0
 EOF2
 }
 
@@ -104,7 +105,7 @@ patch_all_effects_xml() {
     [ -d "$base" ] || continue
     for real in "$base"/audio_effects*.xml; do
       [ -f "$real" ] || continue
-      grep -q "<libraries" "$real" 2>/dev/null || continue
+      grep -qE "<libraries|libraries>" "$real" 2>/dev/null || continue
       case "$real" in
         /system/vendor/etc/*) _ov="$_mp/system/vendor/etc/$(basename "$real")" ;;
         /vendor/*) _ov="$_mp/system/vendor/etc/$(basename "$real")" ;;
@@ -119,26 +120,69 @@ patch_all_effects_xml() {
         continue
       fi
       mkdir -p "$(dirname "$_ov")"
-      awk '
-        /<\/libraries>/ && !ld { print "        <library name=\"nekoaudio\" path=\"libnekoaudio.so\"/>"; ld=1 }
-        /<\/effects>/ && !ed { print "        <effect name=\"nekoaudio_master\" library=\"nekoaudio\" uuid=\"a7a10a11-7b2c-4c3d-8e4f-a09b10c11d12\"/>"; ed=1 }
-        /<\/postprocess>/ {
-          if (!pd) {
-            print "        <stream type=\"music\">";
-            print "            <apply effect=\"nekoaudio_master\"/>";
-            print "        </stream>";
-          }
-          pd=1
-        }
-        { print }
-        /<\/audio_effects_conf>/ && !pd {
-          print "    <postprocess>";
-          print "        <stream type=\"music\"><apply effect=\"nekoaudio_master\"/></stream>";
-          print "    </postprocess>";
-          pd=1
-        }
-      ' "$real" > "$_ov" 2>/dev/null
-      if [ -s "$_ov" ] && grep -q "libnekoaudio.so" "$_ov" && grep -q "apply effect=\"nekoaudio_master\"" "$_ov"; then
+      case "$real" in
+        *.conf)
+          awk '
+            /^libraries *\{/ { sec="lib" }
+            /^effects *\{/ { sec="eff" }
+            /^output_session_processing *\{/ { sec="out" }
+            /^pre_processing *\{/ { sec="pre" }
+            /^\}/ { if (sec=="lib" && !ld) {
+                print "  nekoaudio {";
+                print "    path /system/lib64/soundfx/libnekoaudio.so";
+                print "  }";
+                ld=1
+              } else if (sec=="eff" && !ed) {
+                print "  nekoaudio_master {";
+                print "    library nekoaudio";
+                print "    uuid a7a10a11-7b2c-4c3d-8e4f-a09b10c11d12";
+                print "  }";
+                ed=1
+              } else if (sec=="out" && !pd) {
+                print "    music {";
+                print "      nekoaudio_master {";
+                print "      }";
+                print "    }";
+                pd=1
+              }
+              sec=""
+            }
+            { print }
+            /^ *music *\{/ && sec=="out" && !pd {
+              print "      nekoaudio_master {";
+              print "      }";
+              pd=1
+            }
+            END {
+              if (!ld) { print "libraries {"; print "  nekoaudio { path /system/lib64/soundfx/libnekoaudio.so }"; print "}" }
+              if (!ed) { print "effects {"; print "  nekoaudio_master { library nekoaudio; uuid a7a10a11-7b2c-4c3d-8e4f-a09b10c11d12 }"; print "}" }
+              if (!pd) { print "output_session_processing {"; print "  music { nekoaudio_master { } }"; print "}" }
+            }
+          ' "$real" > "$_ov" 2>/dev/null
+          ;;
+        *)
+          awk '
+            /<\/libraries>/ && !ld { print "        <library name=\"nekoaudio\" path=\"libnekoaudio.so\"/>"; ld=1 }
+            /<\/effects>/ && !ed { print "        <effect name=\"nekoaudio_master\" library=\"nekoaudio\" uuid=\"a7a10a11-7b2c-4c3d-8e4f-a09b10c11d12\"/>"; ed=1 }
+            /<\/postprocess>/ {
+              if (!pd) {
+                print "        <stream type=\"music\">";
+                print "            <apply effect=\"nekoaudio_master\"/>";
+                print "        </stream>";
+              }
+              pd=1
+            }
+            { print }
+            /<\/audio_effects_conf>/ && !pd {
+              print "    <postprocess>";
+              print "        <stream type=\"music\"><apply effect=\"nekoaudio_master\"/></stream>";
+              print "    </postprocess>";
+              pd=1
+            }
+          ' "$real" > "$_ov" 2>/dev/null
+          ;;
+      esac
+      if [ -s "$_ov" ] && grep -q "libnekoaudio.so" "$_ov" && grep -q "nekoaudio_master" "$_ov"; then
         chmod 0644 "$_ov"
         chcon u:object_r:vendor_configs_file:s0 "$_ov" 2>/dev/null || true
         echo "patched: $real -> $_ov"
@@ -146,5 +190,22 @@ patch_all_effects_xml() {
         rm -f "$_ov"
       fi
     done
+  done
+}
+
+apply_nabu_assets() {
+  [ "$(getprop ro.product.device)" = "nabu" ] || return 0
+  [ "$(get_conf nabu_assets)" = "1" ] || return 0
+  OPT=/data/adb/nekoaudio/optional
+  [ -d "$OPT" ] || return 0
+  if [ -f "$OPT/misound_res_spk4ch.bin" ] && [ -f /odm/etc/audio/misound_res_spk4ch.bin ]; then
+    mount --bind "$OPT/misound_res_spk4ch.bin" /odm/etc/audio/misound_res_spk4ch.bin 2>/dev/null || true
+  fi
+  if [ -f "$OPT/misound_res_spk.bin" ] && [ -f /odm/etc/audio/misound_res_spk.bin ]; then
+    mount --bind "$OPT/misound_res_spk.bin" /odm/etc/audio/misound_res_spk.bin 2>/dev/null || true
+  fi
+  for fw in "$OPT"/*-cs35l41-dsp1-spk-*.bin; do
+    [ -f "$fw" ] || continue
+    [ -f "/vendor/firmware/$(basename "$fw")" ] && mount --bind "$fw" "/vendor/firmware/$(basename "$fw")" 2>/dev/null || true
   done
 }

@@ -9,6 +9,7 @@
   - 小米：解锁 MiSound 哈曼卡顿 (`harmankardon`)、声音视效 (`audiovisual`)、Hi-Res 属性及 `SystemProperties` 检查。
   - 欧加：解锁 AudioX / OReality / Spatializer / Dolby 特性开关与 `OplusFeatureConfigManager` 检查。
 - **GPU 离线加速（Vulkan Compute）**：App 内离线母带通过动态 `dlopen` 加载 `libvulkan.so`，调度内置 SPIR-V 谐波/空气感内核；无 Vulkan 时回退 CPU。OpenCL 仅做可用性探测；HAL 实时链保持纯 C，规避 `audioserver` SELinux 访问 GPU 限制。
+- **nabu 可选声学校准**：合入用户提供的社区 Harman MiSound / CS35L41 四扬声器校准资源，默认不启用；在小米平板 5 上执行 `/data/adb/nekoaudio/optional/action.sh` 并重启后按绑定生效。
 - **离线格式支持**：WAV 内置流式处理；FLAC / MP3 通过 `dr_libs` 原生解码；M4A / AAC / OGG / OPUS 通过 Android `MediaCodec` 流式解码。
 - **双轨达标验证**：
   - 公开标准：ITU-R BS.1770-4 响度、EBU R128 真峰值 (4x 过采样)、LRA、频谱截止频率与 20kHz 以上能量比、THD 指标。

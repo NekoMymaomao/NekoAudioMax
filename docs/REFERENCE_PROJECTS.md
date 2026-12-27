@@ -35,3 +35,9 @@
 - **离线母带 App**：可用真实 Vulkan Compute（SPIR-V 内核）+ CPU 回退；大模型/重型 FFT 按需加载并立即释放。
 - **解码**：WAV 走内置解析，FLAC/MP3 走 `dr_libs`，M4A/AAC/OGG/OPUS 走 Android `MediaCodec`。
 - **边界**：192 kbps 丢失的高频只能通过谐波再生逼近，不能宣称“恢复原始无损”；杜比官方认证属于授权实验室流程，本模块只做公开指标对标。
+
+## 5. 用户提供的 nabu 声学参考轮子（2026-12-27）
+| 来源 | 用途 | 采用方式 |
+|---|---|---|
+| `MIPadSoundBoostX_v2025beta1.467.zip` | 小米平板 5 (nabu) 四扬声器 Harman 响应资源、CS35L41 校准/保护固件、Dolby DAX EQ 曲线 | 精选资源放入 `module/optional/`，仅 `persist.nekoaudio.nabu_assets=1` 且设备为 `nabu` 时绑定；默认不覆盖 OEM 配置，未复制其闭源 APK |
+| `米板5 音质最佳（音质音效不可用）.zip` | 真实 nabu `audio_effects.xml` / `audio_effects.conf` 结构与 `system.prop`（AAudio mmap） | 参考其 `<postprocess>` 与 `output_session_processing` 结构，补齐 NekoAudioMax 对 `.conf` 旧格式的注入支持 |

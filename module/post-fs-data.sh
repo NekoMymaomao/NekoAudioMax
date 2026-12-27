@@ -4,3 +4,4 @@ MODDIR=${0%/*}
 init_conf
 sync_props
 apply_vendor_props
+apply_nabu_assets

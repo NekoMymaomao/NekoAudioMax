@@ -52,6 +52,12 @@ echo "$LOGP" > "$DIR/patch.log"
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/system/$LIBD/soundfx/libnekoaudio.so" 0 0 0644
 set_perm "$MODPATH/system/vendor/$LIBD/soundfx/libnekoaudio.so" 0 0 0644
+if [ "$(getprop ro.product.device)" = "nabu" ] && [ -f "$MODPATH/optional/action.sh" ]; then
+  mkdir -p /data/adb/nekoaudio/optional
+  cp -f "$MODPATH/optional/"* /data/adb/nekoaudio/optional/
+  chmod 0755 /data/adb/nekoaudio/optional/action.sh
+  ui_print "- nabu 声学校准资源已就位，可选执行 /data/adb/nekoaudio/optional/action.sh"
+fi
 rm -rf "$MODPATH/native" "$MODPATH/.tmp"
 
 ui_print "- Done. Reboot, then open KernelSU WebUI or install the NekoAudioMax APK."
