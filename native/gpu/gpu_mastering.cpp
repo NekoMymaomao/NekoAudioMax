@@ -132,14 +132,14 @@ bool VulkanCtx::ensureBuffers(VkDeviceSize bytes) {
     if (outMem) { freeMemory(device, outMem, nullptr); outMem = VK_NULL_HANDLE; }
 
     auto make = [&](VkBuffer& buf, VkDeviceMemory& mem) -> bool {
-        VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+        VkBufferCreateInfo bi{}; bi.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
         bi.size = bytes;
         bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
         bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
         if (createBuffer(device, &bi, nullptr, &buf) != VK_SUCCESS) return false;
         VkMemoryRequirements req{};
         getBufferMemoryRequirements(device, buf, &req);
-        VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        VkMemoryAllocateInfo ai{}; ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
         ai.allocationSize = req.size;
         ai.memoryTypeIndex = findMemoryType(req.memoryTypeBits,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
@@ -154,60 +154,19 @@ bool VulkanCtx::ensureBuffers(VkDeviceSize bytes) {
 bool VulkanCtx::init() {
     if (ready) return true;
     if (!api.load()) return false;
-    auto getInstanceProc = api.getProc;
-
     // Resolve the handful of global/instance functions needed before vkCreateInstance.
-    auto enumVersion = (PFN_vkEnumerateInstanceVersion)dlsym(api.lib, "vkEnumerateInstanceVersion");
-    (void)enumVersion;
     auto createInst = (PFN_vkCreateInstance)dlsym(api.lib, "vkCreateInstance");
     if (!createInst) { api.unload(); return false; }
-    VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+    VkApplicationInfo app{}; app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     app.pApplicationName = "NekoAudioMax";
     app.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
     app.pEngineName = "NekoAudioMax";
     app.engineVersion = VK_MAKE_VERSION(1, 0, 0);
     app.apiVersion = VK_API_VERSION_1_0;
-    VkInstanceCreateInfo ici{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+    VkInstanceCreateInfo ici{}; ici.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     ici.pApplicationInfo = &app;
     if (createInst(&ici, nullptr, &instance) != VK_SUCCESS) { api.unload(); return false; }
 
-    auto resolveAll = [&]() -> bool {
-        return resolve(createInstance, "vkCreateInstance") && resolve(destroyInstance, "vkDestroyInstance") &&
-               resolve(enumeratePhysicalDevices, "vkEnumeratePhysicalDevices") &&
-               resolve(getPhysicalDeviceProperties, "vkGetPhysicalDeviceProperties") &&
-               resolve(getPhysicalDeviceMemoryProperties, "vkGetPhysicalDeviceMemoryProperties") &&
-               resolve(getPhysicalDeviceQueueFamilyProperties, "vkGetPhysicalDeviceQueueFamilyProperties") &&
-               resolve(createDevice, "vkCreateDevice") && resolve(destroyDevice, "vkDestroyDevice") &&
-               resolve(getDeviceQueue, "vkGetDeviceQueue") && resolve(createCommandPool, "vkCreateCommandPool") &&
-               resolve(destroyCommandPool, "vkDestroyCommandPool") &&
-               resolve(allocateCommandBuffers, "vkAllocateCommandBuffers") &&
-               resolve(freeCommandBuffers, "vkFreeCommandBuffers") &&
-               resolve(beginCommandBuffer, "vkBeginCommandBuffer") &&
-               resolve(endCommandBuffer, "vkEndCommandBuffer") &&
-               resolve(resetCommandBuffer, "vkResetCommandBuffer") &&
-               resolve(cmdBindPipeline, "vkCmdBindPipeline") &&
-               resolve(cmdBindDescriptorSets, "vkCmdBindDescriptorSets") &&
-               resolve(cmdPushConstants, "vkCmdPushConstants") && resolve(cmdDispatch, "vkCmdDispatch") &&
-               resolve(createShaderModule, "vkCreateShaderModule") &&
-               resolve(destroyShaderModule, "vkDestroyShaderModule") &&
-               resolve(createDescriptorSetLayout, "vkCreateDescriptorSetLayout") &&
-               resolve(destroyDescriptorSetLayout, "vkDestroyDescriptorSetLayout") &&
-               resolve(createPipelineLayout, "vkCreatePipelineLayout") &&
-               resolve(destroyPipelineLayout, "vkDestroyPipelineLayout") &&
-               resolve(createComputePipelines, "vkCreateComputePipelines") &&
-               resolve(destroyPipeline, "vkDestroyPipeline") &&
-               resolve(createDescriptorPool, "vkCreateDescriptorPool") &&
-               resolve(destroyDescriptorPool, "vkDestroyDescriptorPool") &&
-               resolve(allocateDescriptorSets, "vkAllocateDescriptorSets") &&
-               resolve(updateDescriptorSets, "vkUpdateDescriptorSets") &&
-               resolve(createBuffer, "vkCreateBuffer") && resolve(destroyBuffer, "vkDestroyBuffer") &&
-               resolve(getBufferMemoryRequirements, "vkGetBufferMemoryRequirements") &&
-               resolve(allocateMemory, "vkAllocateMemory") && resolve(freeMemory, "vkFreeMemory") &&
-               resolve(bindBufferMemory, "vkBindBufferMemory") && resolve(mapMemory, "vkMapMemory") &&
-               resolve(unmapMemory, "vkUnmapMemory") && resolve(queueSubmit, "vkQueueSubmit") &&
-               resolve(queueWaitIdle, "vkQueueWaitIdle") && resolve(deviceWaitIdle, "vkDeviceWaitIdle");
-    };
-    (void)getInstanceProc;
     // Resolve instance-level functions now, device-level functions after device creation.
     createInstance = createInst;
     destroyInstance = (PFN_vkDestroyInstance)api.getProc(instance, "vkDestroyInstance");
@@ -242,11 +201,11 @@ bool VulkanCtx::init() {
     if (!found) { destroy(); return false; }
 
     float priority = 1.0f;
-    VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
+    VkDeviceQueueCreateInfo qci{}; qci.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
     qci.queueFamilyIndex = queueFamily;
     qci.queueCount = 1;
     qci.pQueuePriorities = &priority;
-    VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
+    VkDeviceCreateInfo dci{}; dci.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     dci.queueCreateInfoCount = 1;
     dci.pQueueCreateInfos = &qci;
     if (!resolve(createDevice, "vkCreateDevice") || createDevice(phys, &dci, nullptr, &device) != VK_SUCCESS) { destroy(); return false; }
@@ -264,15 +223,15 @@ bool VulkanCtx::init() {
     #undef DEV
     getDeviceQueue(device, queueFamily, 0, &queue);
 
-    VkCommandPoolCreateInfo cpci{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+    VkCommandPoolCreateInfo cpci{}; cpci.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
     cpci.queueFamilyIndex = queueFamily;
     cpci.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     if (createCommandPool(device, &cpci, nullptr, &cmdPool) != VK_SUCCESS) { destroy(); return false; }
-    VkCommandBufferAllocateInfo cbai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+    VkCommandBufferAllocateInfo cbai{}; cbai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     cbai.commandPool = cmdPool; cbai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; cbai.commandBufferCount = 1;
     if (allocateCommandBuffers(device, &cbai, &cmd) != VK_SUCCESS) { destroy(); return false; }
 
-    VkShaderModuleCreateInfo smci{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+    VkShaderModuleCreateInfo smci{}; smci.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
     smci.codeSize = sizeof(kMasteringSpv);
     smci.pCode = kMasteringSpv;
     if (createShaderModule(device, &smci, nullptr, &shader) != VK_SUCCESS) { destroy(); return false; }
@@ -284,19 +243,19 @@ bool VulkanCtx::init() {
         bindings[i].descriptorCount = 1;
         bindings[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
     }
-    VkDescriptorSetLayoutCreateInfo dslci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    VkDescriptorSetLayoutCreateInfo dslci{}; dslci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     dslci.bindingCount = 2; dslci.pBindings = bindings;
     if (createDescriptorSetLayout(device, &dslci, nullptr, &setLayout) != VK_SUCCESS) { destroy(); return false; }
 
     VkPushConstantRange pcr{};
     pcr.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
     pcr.offset = 0; pcr.size = 16;
-    VkPipelineLayoutCreateInfo plci{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    VkPipelineLayoutCreateInfo plci{}; plci.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     plci.setLayoutCount = 1; plci.pSetLayouts = &setLayout;
     plci.pushConstantRangeCount = 1; plci.pPushConstantRanges = &pcr;
     if (createPipelineLayout(device, &plci, nullptr, &pipelineLayout) != VK_SUCCESS) { destroy(); return false; }
 
-    VkComputePipelineCreateInfo cpci2{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+    VkComputePipelineCreateInfo cpci2{}; cpci2.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
     cpci2.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     cpci2.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
     cpci2.stage.module = shader;
@@ -305,7 +264,7 @@ bool VulkanCtx::init() {
     if (createComputePipelines(device, VK_NULL_HANDLE, 1, &cpci2, nullptr, &pipeline) != VK_SUCCESS) { destroy(); return false; }
 
     VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2};
-    VkDescriptorPoolCreateInfo dpci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+    VkDescriptorPoolCreateInfo dpci{}; dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     dpci.maxSets = 1; dpci.poolSizeCount = 1; dpci.pPoolSizes = &poolSize;
     if (createDescriptorPool(device, &dpci, nullptr, &descPool) != VK_SUCCESS) { destroy(); return false; }
 
@@ -409,7 +368,7 @@ int nekoaudio_gpu_process_chunk(int backend, float* io, int frames, int channels
                     c.unmapMemory(c.device, c.inMem);
                 }
                 VkDescriptorSet ds = VK_NULL_HANDLE;
-                VkDescriptorSetAllocateInfo dsai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+                VkDescriptorSetAllocateInfo dsai{}; dsai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
                 dsai.descriptorPool = c.descPool; dsai.descriptorSetCount = 1; dsai.pSetLayouts = &c.setLayout;
                 if (c.allocateDescriptorSets(c.device, &dsai, &ds) == VK_SUCCESS) {
                     VkDescriptorBufferInfo inInfo{c.inBuf, 0, bytes}, outInfo{c.outBuf, 0, bytes};
@@ -423,7 +382,7 @@ int nekoaudio_gpu_process_chunk(int backend, float* io, int frames, int channels
                     }
                     c.updateDescriptorSets(c.device, 2, writes, 0, nullptr);
                     c.resetCommandBuffer(c.cmd, 0);
-                    VkCommandBufferBeginInfo cbbi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+                    VkCommandBufferBeginInfo cbbi{}; cbbi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
                     if (c.beginCommandBuffer(c.cmd, &cbbi) == VK_SUCCESS) {
                         c.cmdBindPipeline(c.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, c.pipeline);
                         c.cmdBindDescriptorSets(c.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, c.pipelineLayout, 0, 1, &ds, 0, nullptr);
@@ -432,7 +391,7 @@ int nekoaudio_gpu_process_chunk(int backend, float* io, int frames, int channels
                         c.cmdPushConstants(c.cmd, c.pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
                         c.cmdDispatch(c.cmd, (uint32_t)((frames + 63) / 64), 1, 1);
                         c.endCommandBuffer(c.cmd);
-                        VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+                        VkSubmitInfo si{}; si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
                         si.commandBufferCount = 1; si.pCommandBuffers = &c.cmd;
                         if (c.queueSubmit(c.queue, 1, &si, VK_NULL_HANDLE) == VK_SUCCESS &&
                             c.queueWaitIdle(c.queue) == VK_SUCCESS) {
