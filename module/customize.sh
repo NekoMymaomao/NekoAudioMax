@@ -60,4 +60,7 @@ if [ "$(getprop ro.product.device)" = "nabu" ] && [ -f "$MODPATH/optional/action
 fi
 rm -rf "$MODPATH/native" "$MODPATH/.tmp"
 
+cp -f "$MODPATH/sonic_audit.sh" /data/local/tmp/nekoaudio_audit.sh 2>/dev/null || true
+chmod 0755 /data/local/tmp/nekoaudio_audit.sh 2>/dev/null || true
+ui_print "- 只读审计脚本: /data/local/tmp/nekoaudio_audit.sh"
 ui_print "- Done. Reboot, then open KernelSU WebUI or install the NekoAudioMax APK."

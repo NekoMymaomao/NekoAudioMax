@@ -27,16 +27,18 @@ import kotlin.concurrent.thread
 class MainActivity : AppCompatActivity() {
 
     private lateinit var logView: TextView
-    private lateinit var presetSpinner: Spinner
+    private var presetIndex: () -> Int = { 0 }
     private lateinit var exciterSeek: SeekBar
     private lateinit var widthSeek: SeekBar
     private lateinit var targetSeek: SeekBar
     private lateinit var ceilingSeek: SeekBar
+    private lateinit var bassSeek: SeekBar
     private lateinit var statusText: TextView
     private val prefs by lazy { getSharedPreferences("nekoaudio_settings", Context.MODE_PRIVATE) }
 
     private var lastReportText = ""
     private val PICK_WAV = 1001
+    private val PICK_EQ = 1002
     private var lastMasteredFile: File? = null
     private var lastMasteredInput: File? = null
 
@@ -88,8 +90,8 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { onClick() }
         }
 
-        root.addView(tv("Neko的AI音质增强", 24f, true, 0xFF3482FF.toInt()))
-        root.addView(tv("NekoAudioMax · 小米 / 欧加 母带级实时强化", 13f, false, 0xFF9FB3D1.toInt()))
+        root.addView(tv("Neko的AI音质增强", 24f, true, 0xFF2DD4BF.toInt()))
+        root.addView(tv("NekoAudioMax · 小米 / 欧加 母带级实时强化", 13f, false, 0xFF9FC7BE.toInt()))
 
         val header = card()
         statusText = tv(getStatusSummary(), 13f, false, 0xFFC7D6EE.toInt())
@@ -98,11 +100,40 @@ class MainActivity : AppCompatActivity() {
 
         val tuning = card()
         tuning.addView(tv("母带参数", 17f, true))
-        presetSpinner = Spinner(this)
-        val presets = arrayOf("HiFi 清透母带", "Dolby 协同前级 (小米平板5 专用)", "Harman Reference", "纯母带限制器 (Custom)")
-        presetSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, presets)
-        presetSpinner.setSelection(prefs.getInt("preset", defaultPresetForDevice()))
-        tuning.addView(presetSpinner)
+        val presets = arrayOf("HiFi 清透母带", "Dolby 协同前级", "Harman Reference", "纯母带限制器")
+        val presetGrid = GridLayout(this).apply { columnCount = 2; rowCount = 2 }
+        val presetButtons = ArrayList<Button>(4)
+        presets.forEachIndexed { idx, label ->
+            val b = Button(this).apply {
+                text = label
+                textSize = 13f
+                setTextColor(0xFFF2F6FF.toInt())
+                setBackgroundResource(R.drawable.neko_glass_button)
+                val lp = GridLayout.LayoutParams().apply {
+                    width = 0; height = GridLayout.LayoutParams.WRAP_CONTENT
+                    columnSpec = GridLayout.spec(idx % 2, 1f)
+                    rowSpec = GridLayout.spec(idx / 2)
+                    setMargins(4, 6, 4, 6)
+                }
+                layoutParams = lp
+            }
+            presetButtons.add(b)
+            presetGrid.addView(b)
+        }
+        var selectedPreset = prefs.getInt("preset", defaultPresetForDevice()).coerceIn(0, 3)
+        fun refreshPresetGrid() {
+            presetButtons.forEachIndexed { idx, b ->
+                b.setBackgroundColor(if (idx == selectedPreset) 0xFF2DD4BF.toInt() else 0x00000000)
+                b.setTextColor(if (idx == selectedPreset) 0xFF08201C.toInt() else 0xFFF2F6FF.toInt())
+            }
+        }
+        refreshPresetGrid()
+        presetButtons.forEachIndexed { idx, b -> b.setOnClickListener { selectedPreset = idx; refreshPresetGrid() } }
+        presetIndex = { selectedPreset }
+        tuning.addView(presetGrid)
+        tuning.addView(tv("超重低音强化 (0-6 dB):"))
+        bassSeek = SeekBar(this).apply { max = 60; progress = (prefs.getFloat("bass_db", 0f) * 10).toInt().coerceIn(0, 60) }
+        tuning.addView(bassSeek)
 
         tuning.addView(tv("高频泛音延展强度 (0-100): "))
         exciterSeek = SeekBar(this).apply { max = 100; progress = prefs.getInt("exciter", 65) }
@@ -119,6 +150,17 @@ class MainActivity : AppCompatActivity() {
         tuning.addView(tv("真峰值天花板 (-3.0 ~ 0.0 dBTP):"))
         ceilingSeek = SeekBar(this).apply { max = 30; progress = ((3.0 + prefs.getFloat("ceiling_db", -1.2f)) * 10).toInt().coerceIn(0, 30) }
         tuning.addView(ceilingSeek)
+        tuning.addView(tv("均衡器备份 / AutoEq 导入导出"))
+        val eqRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun smallBtn(label: String, onClick: () -> Unit) = Button(this).apply {
+            text = label; textSize = 12f; setTextColor(0xFFF2F6FF.toInt())
+            setBackgroundResource(R.drawable.neko_glass_button)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(4, 6, 4, 6) }
+            setOnClickListener { onClick() }
+        }
+        eqRow.addView(smallBtn("导出 EQ") { exportEqPreset() })
+        eqRow.addView(smallBtn("导入 EQ") { importEqPreset() })
+        tuning.addView(eqRow)
         root.addView(tuning)
 
         val actions = card()
@@ -156,8 +198,45 @@ class MainActivity : AppCompatActivity() {
         return "设备: $fp\n识别: $fam\n计算后端: $gpu"
     }
 
-    private fun currentParams() = intArrayOf(presetSpinner.selectedItemPosition, exciterSeek.progress, widthSeek.progress + 80).let {
+    private fun currentParams() = intArrayOf(presetIndex(), exciterSeek.progress, widthSeek.progress + 80).let {
         floatArrayOf(it[0].toFloat(), it[1].toFloat(), it[2].toFloat(), -24f + targetSeek.progress, -3f + ceilingSeek.progress / 10f)
+    }
+
+    private fun currentBassDb(): Float = bassSeek.progress / 10f
+
+    private fun exportEqPreset() {
+        val f = currentParams()
+        val json = """{"app":"NekoAudioMax","version":1,"preset":${f[0].toInt()},"exciter":${f[1].toInt()},"width":${f[2].toInt()},"bass_db":${bassSeek.progress / 10f},"target_lufs":${f[3]},"ceiling_db":${f[4]}}"""
+        val dir = File(getExternalFilesDir(null), "eq"); dir.mkdirs()
+        val out = File(dir, "NekoAudioMax_EQ_${System.currentTimeMillis()}.json")
+        out.writeText(json)
+        appendLog("✅ EQ 备份已导出: ${out.absolutePath}\n")
+    }
+
+    private fun importEqPreset() {
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "application/json"; addCategory(Intent.CATEGORY_OPENABLE) }
+        startActivityForResult(Intent.createChooser(intent, "导入 EQ / AutoEq JSON"), PICK_EQ)
+    }
+
+    private fun applyEqJson(text: String) {
+        fun num(key: String): MatchResult? = Regex("\"" + key + "\"\\s*:\\s*(-?[0-9.]+)").find(text)
+        val preset = num("preset")?.groupValues?.get(1)?.toIntOrNull()
+        val exciter = num("exciter")?.groupValues?.get(1)?.toIntOrNull()
+        val width = num("width")?.groupValues?.get(1)?.toIntOrNull()
+        val bass = num("bass_db")?.groupValues?.get(1)?.toFloatOrNull()
+        val target = num("target_lufs")?.groupValues?.get(1)?.toFloatOrNull()
+        val ceiling = num("ceiling_db")?.groupValues?.get(1)?.toFloatOrNull()
+        if (preset == null && exciter == null && bass == null && target == null) {
+            appendLog("⚠️ 不是受支持的 EQ JSON（需 preset/exciter/bass_db/target_lufs 字段）\n"); return
+        }
+        preset?.let { prefs.edit().putInt("preset", it.coerceIn(0, 3)).apply() }
+        exciter?.let { exciterSeek.progress = it.coerceIn(0, 100) }
+        width?.let { widthSeek.progress = (it - 80).coerceIn(0, 70) }
+        bass?.let { bassSeek.progress = (it * 10).toInt().coerceIn(0, 60) }
+        target?.let { targetSeek.progress = (it + 24f).toInt().coerceIn(0, 14) }
+        ceiling?.let { ceilingSeek.progress = ((3f + it) * 10f).toInt().coerceIn(0, 30) }
+        appendLog("✅ EQ 配置已导入，请点按钮 1 同步到 KSU 实时链。\n")
+        recreate()
     }
 
     private fun saveSettings() {
@@ -168,6 +247,7 @@ class MainActivity : AppCompatActivity() {
             .putInt("width", f[2].toInt())
             .putFloat("target_lufs", f[3])
             .putFloat("ceiling_db", f[4])
+            .putFloat("bass_db", currentBassDb())
             .apply()
     }
 
@@ -179,7 +259,7 @@ class MainActivity : AppCompatActivity() {
             val cmd = """
                 mkdir -p /data/adb/nekoaudio
                 [ -f /data/adb/nekoaudio/config.conf ] || touch /data/adb/nekoaudio/config.conf
-                for kv in enabled=1 preset=$preset width=$w exciter=$exc bass=0 treble=0 target_lufs=$tl ceiling=$ceil; do
+                for kv in enabled=1 preset=$preset width=$w exciter=$exc bass=$bass treble=0 target_lufs=$tl ceiling=$ceil; do
                   k=${'$'}{kv%%=*}; v=${'$'}{kv#*=}
                   if grep -q "^${'$'}k=" /data/adb/nekoaudio/config.conf; then
                     sed -i "s|^${'$'}k=.*|${'$'}k=${'$'}v|" /data/adb/nekoaudio/config.conf
@@ -209,7 +289,7 @@ class MainActivity : AppCompatActivity() {
                 val targetLufs = f[3]
                 val out: FloatArray = NativeMaster.Session(
                     sr, 2, preset = f[0].toInt(), exciterPct = f[1].toInt(), widthPct = f[2].toInt(),
-                    targetLufs = targetLufs, ceilingDb = f[4]
+                    bassDb = currentBassDb(), targetLufs = targetLufs, ceilingDb = f[4]
                 ).use { it.process(raw) }
 
                 val verifier = CertificationVerifier { feats ->
@@ -265,6 +345,8 @@ class MainActivity : AppCompatActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == PICK_WAV && resultCode == Activity.RESULT_OK && data?.data != null) {
             masterLocalFile(data.data!!)
+        } else if (requestCode == PICK_EQ && resultCode == Activity.RESULT_OK && data?.data != null) {
+            contentResolver.openInputStream(data.data!!)?.use { applyEqJson(it.bufferedReader().readText()) }
         }
     }
 
@@ -315,7 +397,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val h = WavIo.readHeader(inputForMaster)
                 val gpuReady = runCatching { NativeMaster.nativeGpuInfo(0) }.getOrDefault("").contains("available=1")
-                val info = WavIo.masterWavStream(inputForMaster, outFile, f[0].toInt(), f[1].toInt(), f[2].toInt(), f[3], f[4], 96000, gpuReady, 0)
+                val info = WavIo.masterWavStream(inputForMaster, outFile, f[0].toInt(), f[1].toInt(), f[2].toInt(), f[3], f[4], 96000, gpuReady, 0, currentBassDb())
 
                 val outHeader = WavIo.readHeader(outFile)
                 val sampleFrames = minOf(outHeader.sampleRate * 20, (outHeader.dataBytes / (outHeader.channels * 4)).toInt())

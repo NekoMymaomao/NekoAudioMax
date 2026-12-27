@@ -41,3 +41,8 @@
 |---|---|---|
 | `MIPadSoundBoostX_v2025beta1.467.zip` | 小米平板 5 (nabu) 四扬声器 Harman 响应资源、CS35L41 校准/保护固件、Dolby DAX EQ 曲线 | 精选资源放入 `module/optional/`，仅 `persist.nekoaudio.nabu_assets=1` 且设备为 `nabu` 时绑定；默认不覆盖 OEM 配置，未复制其闭源 APK |
 | `米板5 音质最佳（音质音效不可用）.zip` | 真实 nabu `audio_effects.xml` / `audio_effects.conf` 结构与 `system.prop`（AAudio mmap） | 参考其 `<postprocess>` 与 `output_session_processing` 结构，补齐 NekoAudioMax 对 `.conf` 旧格式的注入支持 |
+
+## 6. 用户提供的 ChengYin 澄音 2.0 参考（2026-12-27）
+| 来源 | 许可 | 借鉴点（仅思路，未复制代码） |
+|---|---|---|
+| `lbao39913-png/Chengyin` v2.0 | 仓库仅发布安装包，无开源许可证 | 宫格预设 + 超重低音格、EQ 备份/导入导出、墨绿配色、只读 `sonic_audit.sh` 审计、`:fx` 进程的退避保活思想、安装前备份与失败回滚。NekoAudioMax 以零常驻 HAL 为主，审计脚本默认只读，不复制其闭源 APK 或代码。 |

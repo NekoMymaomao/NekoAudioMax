@@ -42,7 +42,7 @@ object WavIo {
     }
 
     /** Stream convert input WAV to float32 WAV, chunk by chunk, with optional 2x oversampling. */
-    fun masterWavStream(input: File, output: File, preset: Int, exciter: Int, width: Int, targetLufs: Float, ceilingDb: Float, outSampleRate: Int, useGpu: Boolean, gpuBackend: Int): String {
+    fun masterWavStream(input: File, output: File, preset: Int, exciter: Int, width: Int, targetLufs: Float, ceilingDb: Float, outSampleRate: Int, useGpu: Boolean, gpuBackend: Int, bassDb: Float = 0f): String {
         val h = readHeader(input)
         val ch = h.channels.coerceIn(1, 2)
         val finalSr = if (outSampleRate > h.sampleRate) outSampleRate else h.sampleRate
@@ -72,7 +72,7 @@ object WavIo {
 
             // Master at the output rate so generated harmonics >24 kHz are represented in the 96 kHz container.
             NativeMaster.Session(finalSr, ch, preset = preset, exciterPct = exciter, widthPct = width,
-                targetLufs = targetLufs, ceilingDb = ceilingDb).use { session ->
+                bassDb = bassDb, targetLufs = targetLufs, ceilingDb = ceilingDb).use { session ->
                 var carry = FloatArray(0)
                 RandomAccessFile(input, "r").use { raf ->
                     raf.seek(h.dataOffset)
