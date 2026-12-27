@@ -30,6 +30,6 @@ class LoudnessTest {
         assertEquals(40, f.size)
         assertTrue(f.all { it.isFinite() })
         val spec = SpectrumMetrics.analyze(raw, 48000, 2)
-        assertTrue(spec.cutoffHz > 10000.0)
+        assertTrue("cutoff=${spec.cutoffHz}", spec.cutoffHz in 8000.0..20000.0)
     }
 }

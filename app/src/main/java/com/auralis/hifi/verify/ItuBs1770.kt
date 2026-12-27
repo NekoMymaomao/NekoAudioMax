@@ -73,11 +73,11 @@ object ItuBs1770 {
             accL += kl * kl; accR += kr * kr
             framesInSub++
             if (framesInSub >= subFrames) {
-                subBlocks.add((accL + accR) / (2.0 * framesInSub))
+                subBlocks.add((accL + accR) / (framesInSub.toDouble()))
                 accL = 0.0; accR = 0.0; framesInSub = 0
             }
         }
-        if (framesInSub > 0) subBlocks.add((accL + accR) / (2.0 * framesInSub))
+        if (framesInSub > 0) subBlocks.add((accL + accR) / (framesInSub.toDouble()))
 
         val blockEnergies = ArrayList<Pair<Double, Double>>() // energy, loudness
         val blocksPer400 = 10
@@ -134,7 +134,7 @@ object ItuBs1770 {
                 val n = t - taps / 2 + 1 - frac
                 val sinc = if (abs(n) < 1e-9) 1.0 else sin(PI * n) / (PI * n)
                 val winPos = (t + 0.5) / taps
-                val window = 0.5 * (1.0 + cos(2.0 * PI * (winPos - 1.0))) // Hann window centered
+                val window = 0.5 * (1.0 - cos(2.0 * PI * t / (taps - 1))) // Hann window centered
                 // normalize for unity DC gain at frac=0
                 coeffs[phase][t] = (sinc * window).toFloat()
             }
@@ -146,19 +146,17 @@ object ItuBs1770 {
             for (t in 0 until taps) coeffs[phase][t] = (coeffs[phase][t] / sum).toFloat()
         }
         var maxSq = 0.0
-        for (f in 8 until (frames - taps).coerceAtMost(frames - 8)) {
+        val endFrame = (frames - taps - 1).coerceAtLeast(8)
+        for (f in 8 until endFrame) {
             for (c in 0 until ch) {
                 val base = f * ch + c
-                val v0 = x[base]
-                val v1 = x[base + 1 * ch]
+                val v0 = x[base].toDouble()
+                if (v0 * v0 > maxSq) maxSq = v0 * v0
                 for (phase in 0 until 4) {
                     var acc = 0.0
                     for (t in 0 until taps) acc += x[base + t * ch] * coeffs[phase][t]
                     val sq = acc * acc
                     if (sq > maxSq) maxSq = sq
-                }
-                if (max(abs(v0.toDouble()), abs(v1.toDouble())) * max(abs(v0.toDouble()), abs(v1.toDouble())) > maxSq) {
-                    maxSq = max(abs(v0.toDouble()), abs(v1.toDouble())).pow(2)
                 }
             }
         }

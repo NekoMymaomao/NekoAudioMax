@@ -128,7 +128,7 @@ void auralis_process_float(AuralisDsp* d, float* io, size_t frames, int channels
         d->subblock_frames++;
         if (fabs(inl) > d->peak_max) d->peak_max = fabs(inl);
         if (d->subblock_frames >= (size_t)sub_block_size) {
-            double e = (d->subblock_sum_l + d->subblock_sum_r) / (2.0 * d->subblock_frames);
+            double e = (d->subblock_sum_l + d->subblock_sum_r) / ((double)d->subblock_frames);
             d->subblock_ms[d->subblock_pos] = e;
             d->subblock_pos = (d->subblock_pos + 1) % 10;
             if (d->subblock_filled < 10) d->subblock_filled++;
