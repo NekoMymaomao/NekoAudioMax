@@ -384,9 +384,11 @@ $info
             out.appendLine("GPU: " + runCatching { NativeMaster.nativeGpuInfo(0) }.getOrDefault("error"))
             val cmds = listOf(
                 "getprop persist.nekoaudio.enabled; getprop persist.nekoaudio.preset; getprop persist.nekoaudio.exciter; getprop persist.nekoaudio.ceiling",
-                "grep -l nekoaudio /vendor/etc/audio_effects*.xml /odm/etc/audio_effects*.xml /system/etc/audio_effects*.xml /system/vendor/etc/audio_effects*.xml 2>/dev/null",
+                "grep -l nekoaudio /vendor/etc/audio_effects*.xml /odm/etc/audio_effects*.xml /product/etc/audio_effects*.xml /system/product/etc/audio_effects*.xml /system_ext/etc/audio_effects*.xml /system/etc/audio_effects*.xml /system/vendor/etc/audio_effects*.xml 2>/dev/null",
                 "dumpsys media.audio_flinger 2>/dev/null | grep -iE 'nekoaudio|Effect|postprocess|sampling rate|sample rate' | head -40",
-                "ls -l /system/lib64/soundfx/libnekoaudio.so /system/vendor/lib64/soundfx/libnekoaudio.so /vendor/lib64/soundfx/libnekoaudio.so 2>/dev/null"
+                "ls -l /system/lib64/soundfx/libnekoaudio.so /system/vendor/lib64/soundfx/libnekoaudio.so /vendor/lib64/soundfx/libnekoaudio.so 2>/dev/null",
+                "getprop | grep -iE 'dolby|hires|hi-res|audiox|spatializer|harmankardon|nekoaudio' | head -50",
+                "dumpsys media.audio_flinger 2>/dev/null | grep -iE 'nekoaudio|libnekoaudio|post process|postprocess' | head -30"
             )
             for (cmd in cmds) {
                 val r = runCatching {
